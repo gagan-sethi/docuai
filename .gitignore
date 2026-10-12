@@ -50,6 +50,7 @@ next-env.d.ts
 # regardless of its visibility. Share them through the client's own
 # channel instead.
 Remarks-*/
+Feedback-*/
 /*.docx
 /*.doc
 /*.pdf
