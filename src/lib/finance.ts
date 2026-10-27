@@ -342,8 +342,9 @@ const AMOUNT_LABEL =
 
 export function detectCurrencyFromText(value: unknown): SupportedCurrency | undefined {
   if (value == null) return undefined;
-  const text = String(value).trim();
-  if (!text) return undefined;
+  const rawText = String(value).trim();
+  if (!rawText) return undefined;
+  const text = rawText.replace(/_/g, " ");
 
   const exactCode = SUPPORTED_CURRENCIES.find((code) => new RegExp(`\\b${code}\\b`, "i").test(text));
   if (exactCode) return exactCode;
@@ -383,7 +384,7 @@ function detectCurrencyFromFields(fields: ExtractedField[] = []): SupportedCurre
   return undefined;
 }
 
-export function detectDocumentCurrency(doc: ProcessedDocument): SupportedCurrency {
+export function detectDocumentCurrencyExplicit(doc: ProcessedDocument): SupportedCurrency | undefined {
   const fieldsCurrency = detectCurrencyFromFields(doc.fields ?? []);
   if (fieldsCurrency) return fieldsCurrency;
 
@@ -397,6 +398,20 @@ export function detectDocumentCurrency(doc: ProcessedDocument): SupportedCurrenc
 
   const rawTextCurrency = detectCurrencyFromText(doc.rawOcrText);
   if (rawTextCurrency) return rawTextCurrency;
+
+  const fileNameCurrency = detectCurrencyFromText(doc.fileName);
+  if (fileNameCurrency) return fileNameCurrency;
+
+  if (doc.financial?.currency) {
+    return detectCurrencyFromText(doc.financial.currency);
+  }
+
+  return undefined;
+}
+
+export function detectDocumentCurrency(doc: ProcessedDocument): SupportedCurrency {
+  const explicit = detectDocumentCurrencyExplicit(doc);
+  if (explicit) return explicit;
 
   return normalizeCurrency(doc.financial?.currency);
 }

@@ -28,7 +28,7 @@ const intelligenceFeatures = [
 const dashboardRows = [
   { label: "Sales invoices", value: "AED 126,480", delta: "+18%" },
   { label: "Expense invoices", value: "AED 47,920", delta: "-6%" },
-  { label: "VAT payable", value: "AED 8,140", delta: "Due" },
+  { label: "VAT payable", value: "AED 3,928", delta: "Due" },
   { label: "Net profit", value: "AED 78,560", delta: "+24%" },
 ];
 

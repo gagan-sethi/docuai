@@ -77,8 +77,8 @@ export default function HowItWorks() {
             How It Works
           </span>
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white">
-            From Document to Financial Insights{" "}
-            <span className="text-secondary">Automatically</span>
+            Automated Document Processing &amp;{" "}
+            <span className="text-secondary">Financial Insights</span>
           </h2>
           <p className="mt-5 text-lg text-slate-400 leading-relaxed">
             A clear approval workflow for turning financial documents into

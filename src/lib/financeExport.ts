@@ -8,6 +8,7 @@ import {
   buildCategoryBuckets,
   buildMonthlyBuckets,
   deriveFinancialSummary,
+  detectDocumentCurrencyExplicit,
   formatMoney,
   getCategoryMeta,
   getCurrencyExcelFormat,
@@ -475,13 +476,34 @@ function buildDocumentExportRows(docs: ProcessedDocument[]): Array<Array<unknown
   ];
 
   for (const doc of docs) {
+    const isFailed = doc.status === "error" || (doc as any).status === "failed";
+    const hasExtraction = Boolean(
+      doc.financial != null ||
+      (doc.fields && doc.fields.length > 0)
+    );
     const fin = deriveFinancialSummary(doc);
     const code = resolveDocTypeCode(doc);
     const categoryMeta = doc.expenseCategory ? getCategoryMeta(doc.expenseCategory) : null;
+    const explicitCurrency = detectDocumentCurrencyExplicit(doc);
+
+    // O-03: Document Date must NOT fall back to createdAt/upload date if unextracted
+    const documentDate = fin.invoiceDate ? fin.invoiceDate.slice(0, 10) : "";
+
+    // O-03: Preserve detected raw currency, or omit on failed/unextracted documents rather than assuming AED
+    const currencyDisplay = explicitCurrency || (isFailed || !hasExtraction ? "" : fin.currency);
+
+    // O-03: Omit amounts on failed/unextracted documents rather than emitting 0 / 0.00
+    const hasAmounts = !isFailed && hasExtraction && (
+      fin.grandTotal !== 0 || fin.subtotal !== 0 || fin.vatAmount !== 0 || doc.financial != null
+    );
+    const subtotalDisplay = hasAmounts ? Number(fin.subtotal || 0) : "";
+    const vatDisplay = hasAmounts ? Number(fin.vatAmount || 0) : "";
+    const totalDisplay = hasAmounts ? Number(fin.grandTotal || 0) : "";
+
     rows.push([
       getDocumentBatchLabel(doc),
       (doc.batchUploadedAt || doc.createdAt || "").slice(0, 10),
-      (fin.invoiceDate || doc.createdAt || "").slice(0, 10),
+      documentDate,
       getCompanyName(doc),
       getCreatedBy(doc),
       getDocTypeMeta(code).label,
@@ -490,10 +512,10 @@ function buildDocumentExportRows(docs: ProcessedDocument[]): Array<Array<unknown
       categoryMeta?.label || "",
       fin.counterparty || "",
       fin.invoiceNumber || "",
-      fin.currency,
-      Number(fin.subtotal || 0),
-      Number(fin.vatAmount || 0),
-      Number(fin.grandTotal || 0),
+      currencyDisplay,
+      subtotalDisplay,
+      vatDisplay,
+      totalDisplay,
       doc.fileName,
     ]);
   }
@@ -547,7 +569,10 @@ export async function downloadDocumentsXlsx(
     const added = s.addRow(row);
     const currency = String(row[11] || "AED");
     [13, 14, 15].forEach((cellNumber) => {
-      added.getCell(cellNumber).numFmt = getCurrencyExcelFormat(currency);
+      const cell = added.getCell(cellNumber);
+      if (typeof cell.value === "number") {
+        cell.numFmt = getCurrencyExcelFormat(currency);
+      }
     });
   });
   s.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
@@ -583,9 +608,23 @@ export function printDocumentsPdf(
 
   const rows = docs
     .map((doc) => {
+      const isFailed = doc.status === "error" || (doc as any).status === "failed";
+      const hasExtraction = Boolean(
+        doc.financial != null ||
+        (doc.fields && doc.fields.length > 0)
+      );
       const fin = deriveFinancialSummary(doc);
       const code = resolveDocTypeCode(doc);
       const categoryMeta = doc.expenseCategory ? getCategoryMeta(doc.expenseCategory) : null;
+      const explicitCurrency = detectDocumentCurrencyExplicit(doc);
+      const currencyDisplay = explicitCurrency || (isFailed || !hasExtraction ? "" : fin.currency);
+      const hasAmounts = !isFailed && hasExtraction && (
+        fin.grandTotal !== 0 || fin.subtotal !== 0 || fin.vatAmount !== 0 || doc.financial != null
+      );
+      const amountDisplay = isFailed || !hasAmounts
+        ? "—"
+        : formatMoney(fin.grandTotal || 0, currencyDisplay || "AED");
+
       return `<tr>
         <td>${escapeHtml(getDocumentBatchLabel(doc))}</td>
         <td>${escapeHtml((doc.batchUploadedAt || doc.createdAt || "").slice(0, 10))}</td>
@@ -594,7 +633,7 @@ export function printDocumentsPdf(
         <td>${escapeHtml(categoryMeta?.label || "")}</td>
         <td>${escapeHtml(fin.counterparty || "")}</td>
         <td>${escapeHtml(fin.invoiceNumber || "")}</td>
-        <td class="num">${escapeHtml(formatMoney(fin.grandTotal || 0, fin.currency))}</td>
+        <td class="num">${escapeHtml(amountDisplay)}</td>
         <td>${escapeHtml(doc.status)}</td>
         <td>${escapeHtml(doc.fileName)}</td>
       </tr>`;
