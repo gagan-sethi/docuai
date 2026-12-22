@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { ProcessedDocument, ExtractedField, LineItem, DocType, ExpenseCategory } from "@/lib/types";
 import { apiFetch, apiUrl } from "@/lib/api";
+import { useAuthenticatedPreviewUrl } from "@/lib/useAuthenticatedPreview";
 import { AiProcessingIndicators, ClassificationConfidenceBadge, DocTypeBadge, DocTypeDropdown } from "@/components/dashboard/DocTypeBadge";
 import {
   EXPENSE_CATEGORY_GROUPS,
@@ -121,27 +122,29 @@ function CategoryBadge({
 function DocumentPreview({ docId, fileType, fileName }: { docId: string; fileType: string; fileName: string }) {
   const [zoom, setZoom] = useState(100);
   const [rotation, setRotation] = useState(0);
-  const [previewError, setPreviewError] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [renderError, setRenderError] = useState(false);
+  const [rendered, setRendered] = useState(false);
   const imageRef = useRef<HTMLImageElement | null>(null);
-  const previewUrl = `/api/documents/${docId}/preview`;
   const isImage = fileType.startsWith("image/");
   const isPdf = fileType === "application/pdf" || fileName.toLowerCase().endsWith(".pdf");
+  const { previewUrl, loading: fetching, error: fetchError, retry } = useAuthenticatedPreviewUrl(docId, isPdf || isImage);
+  const previewError = fetchError || renderError;
+  const loading = fetching || ((isPdf || isImage) && Boolean(previewUrl) && !rendered && !previewError);
 
   useEffect(() => {
-    if (!loading || previewError) return;
+    if (!previewUrl || !loading || previewError) return;
 
     const frame = window.requestAnimationFrame(() => {
       const image = imageRef.current;
       if (image?.complete && image.naturalWidth > 0) {
-        setLoading(false);
+        setRendered(true);
       }
     });
 
     const fallback = window.setTimeout(() => {
       const image = imageRef.current;
       if (isPdf || (image?.complete && image.naturalWidth > 0)) {
-        setLoading(false);
+        setRendered(true);
       }
     }, 3500);
 
@@ -149,7 +152,7 @@ function DocumentPreview({ docId, fileType, fileName }: { docId: string; fileTyp
       window.cancelAnimationFrame(frame);
       window.clearTimeout(fallback);
     };
-  }, [docId, isPdf, loading, previewError]);
+  }, [docId, isPdf, loading, previewError, previewUrl]);
 
   if (previewError) {
     return (
@@ -158,7 +161,7 @@ function DocumentPreview({ docId, fileType, fileName }: { docId: string; fileTyp
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-gray-100"><ImageIcon className="h-8 w-8 text-gray-400" /></div>
           <p className="mt-4 text-sm font-medium text-gray-600">Preview not available</p>
           <p className="mt-1 text-xs text-gray-400">The file could not be loaded.</p>
-          <button onClick={() => { setPreviewError(false); setLoading(true); }} className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 transition"><RefreshCw className="h-3 w-3" /> Retry</button>
+          <button onClick={() => { setRenderError(false); setRendered(false); retry(); }} className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 transition"><RefreshCw className="h-3 w-3" /> Retry</button>
         </div>
       </div>
     );
@@ -180,17 +183,17 @@ function DocumentPreview({ docId, fileType, fileName }: { docId: string; fileTyp
       <div className="relative flex-1 overflow-auto bg-gradient-to-b from-gray-100 to-gray-200">
         <div className="h-full w-full">
           {loading && (<div className="absolute inset-0 flex items-center justify-center z-10"><div className="flex flex-col items-center gap-3 rounded-xl bg-white/80 backdrop-blur-sm px-6 py-4 shadow-sm"><Loader2 className="h-6 w-6 animate-spin text-indigo-500" /><span className="text-xs text-gray-500">Loading preview...</span></div></div>)}
-          {isPdf ? (
-            <iframe key={docId} src={`${previewUrl}#toolbar=0&navpanes=0`} className="w-full h-full bg-white border-0" style={{ transform: `scale(${zoom / 100}) rotate(${rotation}deg)`, transformOrigin: "top center", transition: "transform 0.2s ease" }} onLoad={() => setLoading(false)} onError={() => { setLoading(false); setPreviewError(true); }} title={`Preview: ${fileName}`} />
-          ) : isImage ? (
+          {isPdf && previewUrl ? (
+            <iframe key={docId} src={`${previewUrl}#toolbar=0&navpanes=0`} className="w-full h-full bg-white border-0" style={{ transform: `scale(${zoom / 100}) rotate(${rotation}deg)`, transformOrigin: "top center", transition: "transform 0.2s ease" }} onLoad={() => setRendered(true)} onError={() => { setRendered(true); setRenderError(true); }} title={`Preview: ${fileName}`} />
+          ) : isImage && previewUrl ? (
             <div className="flex items-start justify-center p-4 min-h-full">
             {/* Authenticated previews cannot use the public Next image optimizer. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img key={docId} ref={imageRef} src={previewUrl} alt={`Preview: ${fileName}`} className="max-w-full rounded-lg shadow-lg bg-white border border-gray-300" style={{ transform: `scale(${zoom / 100}) rotate(${rotation}deg)`, transformOrigin: "top center", transition: "transform 0.2s ease" }} onLoad={() => setLoading(false)} onLoadCapture={() => setLoading(false)} onError={() => { setLoading(false); setPreviewError(true); }} draggable={false} />
+            <img key={docId} ref={imageRef} src={previewUrl} alt={`Preview: ${fileName}`} className="max-w-full rounded-lg shadow-lg bg-white border border-gray-300" style={{ transform: `scale(${zoom / 100}) rotate(${rotation}deg)`, transformOrigin: "top center", transition: "transform 0.2s ease" }} onLoad={() => setRendered(true)} onLoadCapture={() => setRendered(true)} onError={() => { setRendered(true); setRenderError(true); }} draggable={false} />
             </div>
-          ) : (
+          ) : !isPdf && !isImage ? (
             <div className="flex flex-col items-center gap-3 p-8 rounded-xl bg-white shadow-sm"><FileText className="h-16 w-16 text-gray-300" /><p className="text-sm text-gray-500">Preview not supported for {fileType}</p></div>
-          )}
+          ) : null}
         </div>
       </div>
     </div>

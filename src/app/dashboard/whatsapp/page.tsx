@@ -31,6 +31,7 @@ import TopBar from "@/components/dashboard/TopBar";
 import MergeBar from "@/components/dashboard/MergeBar";
 import { DocTypeBadge } from "@/components/dashboard/DocTypeBadge";
 import { apiFetch, apiUrl, downloadApiFile } from "@/lib/api";
+import { useAuthenticatedPreviewUrl } from "@/lib/useAuthenticatedPreview";
 import type { ProcessedDocument, DocumentStatus } from "@/lib/types";
 import { getClassificationConfidence, resolveDocTypeCode } from "@/lib/finance";
 import { formatDayMonth } from "@/lib/dates";
@@ -87,22 +88,38 @@ function FileTypeIcon({ fileType }: { fileType: string }) {
 }
 
 function DocumentPreviewFrame({ doc }: { doc: ProcessedDocument }) {
-  const previewUrl = `/api/documents/${doc.id}/preview`;
   const isImage = doc.fileType?.startsWith("image/");
   const isPdf = doc.fileType === "application/pdf" || doc.fileName.toLowerCase().endsWith(".pdf");
+  const { previewUrl, loading, error } = useAuthenticatedPreviewUrl(doc.id, isPdf || isImage);
 
-  if (isPdf) {
+  if ((isPdf || isImage) && loading) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-2 bg-slate-50 text-center text-slate-400">
+        <Loader2 className="h-5 w-5 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if ((isPdf || isImage) && (error || !previewUrl)) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-2 bg-slate-50 text-center text-slate-400">
+        <FileTypeIcon fileType={doc.fileType} />
+        <p className="text-xs font-semibold">Preview unavailable</p>
+      </div>
+    );
+  }
+
+  if (isPdf && previewUrl) {
     return (
       <iframe
         src={`${previewUrl}#toolbar=0&navpanes=0`}
         title={`Preview: ${doc.fileName}`}
         className="h-full w-full border-0 bg-white"
-        loading="lazy"
       />
     );
   }
 
-  if (isImage) {
+  if (isImage && previewUrl) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-slate-100">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -110,7 +127,6 @@ function DocumentPreviewFrame({ doc }: { doc: ProcessedDocument }) {
           src={previewUrl}
           alt={`Preview: ${doc.fileName}`}
           className="max-h-full max-w-full object-contain"
-          loading="lazy"
           draggable={false}
         />
       </div>

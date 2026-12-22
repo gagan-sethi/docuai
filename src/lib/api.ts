@@ -186,6 +186,50 @@ export async function downloadApiFile(url: string, fallbackName = "download"): P
   URL.revokeObjectURL(objectUrl);
 }
 
+/**
+ * Fetch an authenticated binary resource (PDF, image) as a same-origin Blob URL.
+ * Used for inline previews and new-tab opening when cookies are cross-origin.
+ */
+export async function fetchApiBlobUrl(url: string, signal?: AbortSignal): Promise<string> {
+  const res = await apiFetch(url, { signal });
+  if (await handleUnauthorized(res)) {
+    throw new Error("Unauthorized");
+  }
+  if (!res.ok) {
+    throw new Error(`Preview failed (${res.status})`);
+  }
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
+
+/**
+ * Open an authenticated document preview in a new browser tab.
+ * Opens the tab synchronously on click so popup blockers do not intercept it,
+ * then navigates to the authenticated Blob URL.
+ */
+export async function openApiFile(url: string): Promise<void> {
+  const popup = typeof window !== "undefined" ? window.open("", "_blank") : null;
+  if (popup) {
+    popup.opener = null;
+  }
+  try {
+    const objectUrl = await fetchApiBlobUrl(url);
+    if (popup && !popup.closed) {
+      popup.location.href = objectUrl;
+    } else if (typeof window !== "undefined") {
+      window.open(objectUrl, "_blank", "noopener,noreferrer");
+    }
+    if (typeof window !== "undefined") {
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    }
+  } catch (err) {
+    if (popup && !popup.closed) {
+      popup.close();
+    }
+    throw err;
+  }
+}
+
 export const handleUnauthorized = async (res: Response) => {
   if (res.status === 401) {
     clearAuthToken();
