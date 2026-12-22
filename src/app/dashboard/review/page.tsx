@@ -1373,13 +1373,13 @@ function ReviewPageContent() {
           <div className="border-t border-gray-200 p-2.5"><a href="/dashboard/upload" className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white hover:bg-indigo-700 transition"><Upload className="h-3.5 w-3.5" /> Upload New</a></div>
         </aside>
 
-        <main className="flex-1 flex flex-col overflow-hidden bg-gray-50">
+        <main className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden bg-gray-50">
           {!currentDoc ? (
             <div className="flex h-full items-center justify-center"><div className="text-center"><FileText className="mx-auto h-16 w-16 text-gray-300" /><h3 className="mt-4 text-lg font-semibold text-gray-600">Select a document</h3><p className="mt-1 text-sm text-gray-400">Choose a document from the sidebar to review</p></div></div>
           ) : ["uploading", "uploaded", "processing", "structuring"].includes(currentDoc.status) ? (
             <div className="flex h-full items-center justify-center"><div className="text-center max-w-sm"><Loader2 className="mx-auto h-12 w-12 animate-spin text-indigo-600" /><h3 className="mt-4 text-lg font-semibold text-gray-700">Processing Document</h3><p className="mt-1 text-sm text-gray-500">{currentDoc.fileName} is being processed...</p><div className="mt-4 h-2 w-64 mx-auto rounded-full bg-gray-200 overflow-hidden"><motion.div className="h-full bg-indigo-600 rounded-full" initial={{ width: "10%" }} animate={{ width: "80%" }} transition={{ duration: 8, ease: "easeOut" }} /></div><div className="mt-3 flex items-center justify-center gap-1.5 text-xs text-gray-400"><RefreshCw className="h-3 w-3 animate-spin" /> Auto-refreshing...</div></div></div>
           ) : (
-            <div className="flex h-full flex-col overflow-hidden">
+            <div className="flex h-full min-h-0 flex-col overflow-hidden">
               <div className="flex-shrink-0 border-b border-gray-200 bg-white px-4 py-3 sm:px-5">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -1440,12 +1440,12 @@ function ReviewPageContent() {
                 </div>
                 <AiProcessingIndicators doc={currentDoc} className="mt-2" />
               </div>
-              <div id="split-container" className="flex-1 flex overflow-hidden">
+              <div id="split-container" className="flex-1 min-h-0 flex overflow-hidden">
                 {showPreview && (<>
-                  <div className="flex-shrink-0 overflow-hidden border-r border-gray-200" style={{ width: `${previewWidth}%` }}><DocumentPreview key={currentDoc.id} docId={currentDoc.id} fileType={currentDoc.fileType} fileName={currentDoc.fileName} /></div>
+                  <div className="flex-shrink-0 min-h-0 overflow-hidden border-r border-gray-200" style={{ width: `${previewWidth}%` }}><DocumentPreview key={currentDoc.id} docId={currentDoc.id} fileType={currentDoc.fileType} fileName={currentDoc.fileName} /></div>
                   <div className="w-1.5 flex-shrink-0 cursor-col-resize bg-gray-200 hover:bg-indigo-400 active:bg-indigo-500 transition-colors relative group" onMouseDown={handleMouseDown}><div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-5 z-10" /><div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity"><div className="h-1 w-1 rounded-full bg-white" /><div className="h-1 w-1 rounded-full bg-white" /><div className="h-1 w-1 rounded-full bg-white" /></div></div>
                 </>)}
-                <div className="flex-1 overflow-y-auto bg-gray-50">
+                <div className="flex-1 min-h-0 min-w-0 overflow-y-auto bg-gray-50">
                   {currentDoc.status === "error" ? renderManualRecoveryForm() : renderExtractedData()}
                 </div>
               </div>

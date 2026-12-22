@@ -2123,9 +2123,9 @@ function DocDetailDrawer({ doc, onClose, onDelete }: { doc: ProcessedDocument; o
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto bg-slate-50 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(380px,0.85fr)] lg:overflow-hidden">
-        <section className="border-b border-slate-200 p-4 lg:h-full lg:border-b-0 lg:border-r">
-          <div className="mb-3 flex items-center justify-between gap-3">
+      <div className="flex-1 min-h-0 overflow-y-auto bg-slate-50 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(380px,0.85fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+        <section className="flex flex-col min-h-0 border-b border-slate-200 p-4 lg:h-full lg:border-b-0 lg:border-r">
+          <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
             <div>
               <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Original Document</p>
               <p className="mt-0.5 truncate text-xs text-slate-400">{doc.fileType}</p>
@@ -2139,12 +2139,12 @@ function DocDetailDrawer({ doc, onClose, onDelete }: { doc: ProcessedDocument; o
               Open
             </button>
           </div>
-          <div className="h-[52vh] min-h-[320px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:h-[calc(100vh-9.5rem)]">
+          <div className="h-[52vh] min-h-[320px] flex-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:h-auto lg:min-h-0">
             <DocumentPreviewFrame doc={doc} />
           </div>
         </section>
 
-        <section className="space-y-5 bg-white p-5 lg:h-full lg:overflow-y-auto">
+        <section className="space-y-5 bg-white p-5 lg:h-full lg:min-h-0 lg:overflow-y-auto">
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
