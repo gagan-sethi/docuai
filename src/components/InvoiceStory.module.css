@@ -1,0 +1,663 @@
+/*
+ * Scroll story at the top of the homepage: an invoice is read, then its
+ * figures land in a workbook. InvoiceStory.tsx drives the scroll-linked styles;
+ * everything here is the resting layout.
+ */
+.story {
+  height: 600vh;
+  position: relative;
+}
+
+.stage {
+  --y: #ffe14d;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+  background: linear-gradient(180deg,#eaf2fd 0%,#f6faff 42%,#fff 100%);
+  color: #0f172a;
+}
+
+.grid td,.paper td,.sum {
+  font-variant-numeric: tabular-nums;
+}
+
+.night {
+  position: absolute;
+  inset: 0;
+  background: #082f73;
+  opacity: 0;
+}
+
+/* Gutters match the header's, so the headline lines up with the logo. */
+.shell {
+  --gutter: 20px;
+  width: min(1216px, 100% - 2 * var(--gutter));
+  margin-inline: auto;
+}
+
+@media (min-width: 640px) {
+  .shell {
+    --gutter: 24px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .shell {
+    --gutter: 32px;
+  }
+}
+
+.hero {
+  position: absolute;
+  inset: 80px 0 0;
+  /* Sits above centre, so tall screens don't open with a band of empty space. */
+  padding-bottom: 13svh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: 48px;
+  align-items: center;
+}
+
+.stack {
+  display: grid;
+}
+
+.stack>div {
+  grid-area: 1/1;
+  align-self: center;
+}
+
+.stage h1,.stage h2 {
+  font-weight: 800;
+  letter-spacing: -.03em;
+  line-height: 1.05;
+  text-wrap: balance;
+  margin: 0;
+}
+
+.stage h1 {
+  font-size: clamp(40px, min(5.8vw, 10.5svh), 74px);
+  line-height: 1;
+  letter-spacing: -.04em;
+}
+
+.stage h2 {
+  font-size: clamp(29px,3.6vw,46px);
+}
+
+.stage .lead {
+  font-size: 19px;
+  line-height: 1.6;
+  color: #475569;
+  margin-top: 18px;
+  max-width: 31em;
+}
+
+.cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 28px;
+}
+
+.cta a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 0 28px;
+  border-radius: 6px;
+  font-weight: 600;
+  transition: transform .2s,box-shadow .2s;
+}
+
+.cta a:first-child {
+  color: #fff;
+  background: #1457c9;
+}
+
+.cta a:last-child {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  color: #1e293b;
+}
+
+.cta a:hover {
+  transform: translateY(-2px);
+}
+
+.note {
+  font-size: 14px;
+  font-weight: 500;
+  color: #64748b;
+  margin-top: 18px;
+}
+
+.reading {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.found {
+  list-style: none;
+  margin: 26px 0 0;
+  padding: 0;
+  max-width: 440px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 10px 30px #0f172a12;
+  overflow: hidden;
+}
+
+.found li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 18px;
+  font-size: 15px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.found li:first-child {
+  border: 0;
+}
+
+.found span {
+  color: #64748b;
+}
+
+.found b {
+  font-weight: 600;
+}
+
+.paper {
+  background: #fff;
+  padding: 32px 34px 28px;
+  border-radius: 6px;
+  font-size: 15px;
+  line-height: 1.5;
+  box-shadow: 0 1px 3px #0f172a26,0 34px 80px #0f3a8633;
+  max-width: 540px;
+  width: 100%;
+  justify-self: end;
+  will-change: transform;
+}
+
+.play .paper {
+  animation: paperDrop 1s cubic-bezier(.2,.9,.25,1) backwards;
+}
+
+@keyframes paperDrop {
+  from {
+    translate: 0 -80vh;
+    rotate: -10deg;
+  }
+}
+
+.paper .pair {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.paper .pair b {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.paper small {
+  display: block;
+  font-size: 14px;
+  color: #64748b;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 26px;
+  margin: 20px 0 12px;
+}
+
+.meta i {
+  font-style: normal;
+  color: #64748b;
+}
+
+.paper table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.paper th,.paper td {
+  padding: 8px 0;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: right;
+  font-weight: 400;
+}
+
+.paper th:first-child {
+  text-align: left;
+}
+
+.paper thead th {
+  color: #64748b;
+}
+
+.sum {
+  width: min(100%,270px);
+  margin: 12px 0 0 auto;
+}
+
+.sum .pair {
+  padding: 5px 0;
+}
+
+.sum .pair:last-child {
+  border-top: 2px solid #0f172a;
+  margin-top: 5px;
+  padding-top: 9px;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.mark {
+  background: linear-gradient(var(--y),var(--y)) 0/calc(var(--k,0)*100%) 100% no-repeat;
+  padding: 2px 5px;
+  margin: 0 -5px;
+  white-space: nowrap;
+}
+
+.sheetWrap {
+  position: absolute;
+  inset: 80px 0 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(16px,3.6vh,34px);
+  color: #fff;
+  visibility: hidden;
+}
+
+.sheetWrap .lead {
+  color: #c7d7f3;
+  margin-top: 10px;
+  max-width: 42em;
+  font-size: 17px;
+}
+
+.book {
+  perspective: 1500px;
+}
+
+.workbook {
+  background: #fff;
+  color: #0f172a;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 40px 90px #020b2099;
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+
+.workbook .bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: linear-gradient(90deg,#059669,#047857);
+  color: #fff;
+  font-weight: 600;
+  font-size: 15px;
+  padding: 11px 16px;
+}
+
+.workbook .bar em {
+  margin-left: auto;
+  font-style: normal;
+  font-weight: 500;
+  font-size: 14px;
+  color: #d1fae5;
+}
+
+.formula {
+  display: flex;
+  border-bottom: 1px solid #cbd5e1;
+  font-size: 14px;
+  line-height: 34px;
+}
+
+.formula b {
+  width: 64px;
+  text-align: center;
+  font-weight: 500;
+  border-right: 1px solid #cbd5e1;
+}
+
+.formula i {
+  padding: 0 12px;
+  color: #64748b;
+  border-right: 1px solid #e2e8f0;
+  font-family: Georgia,serif;
+}
+
+.formula span {
+  padding: 0 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.grid {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 15px;
+}
+
+.grid th,.grid td {
+  height: clamp(32px,5.5vh,46px);
+  padding: 0 11px;
+  border-right: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 400;
+}
+
+.grid tr>:first-child {
+  width: 42px;
+  padding: 0;
+  text-align: center;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 13px;
+  border-right-color: #cbd5e1;
+}
+
+.grid .cols th {
+  height: 26px;
+  text-align: center;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 13px;
+  border-bottom-color: #cbd5e1;
+}
+
+.grid .heads th {
+  font-weight: 700;
+  background: #f8fafc;
+}
+
+.grid .heads th:first-child {
+  font-weight: 400;
+  background: #f1f5f9;
+}
+
+.grid .left {
+  text-align: left;
+}
+
+.grid td.strong {
+  font-weight: 600;
+}
+
+.grid .cols th:nth-child(2) {
+  width: 21%;
+}
+
+.grid .cols th:nth-child(4) {
+  width: 18%;
+}
+
+.grid .cols th:nth-child(8) {
+  width: 13%;
+}
+
+.grid .total td {
+  background: #ecfdf5;
+  color: #065f46;
+  font-weight: 700;
+  border-top: 2px solid #6ee7b7;
+}
+
+.grid .total td:first-child {
+  background: #f1f5f9;
+  color: #64748b;
+  font-weight: 400;
+  border-top: 0;
+}
+
+.row>td:not(:first-child)>* {
+  display: inline-block;
+}
+
+.tabs {
+  display: flex;
+  gap: 2px;
+  background: #f1f5f9;
+  padding: 0 12px;
+  font-size: 14px;
+  color: #64748b;
+}
+
+.tabs span {
+  padding: 7px 16px;
+}
+
+.tabs span:first-child {
+  background: #fff;
+  color: #047857;
+  font-weight: 600;
+  box-shadow: inset 0 -2px #059669;
+}
+
+.tabs em {
+  margin-left: auto;
+  font-style: normal;
+  padding: 7px 0;
+}
+
+.status {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: #d1fae5;
+  color: #065f46;
+  opacity: 0;
+}
+
+.status.warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.chip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background: var(--y);
+  color: #0f172a;
+  padding: 2px 5px;
+  border-radius: 3px;
+  white-space: nowrap;
+  font-weight: 600;
+  line-height: 1.5;
+  transform-origin: 0 0;
+  visibility: hidden;
+  will-change: transform;
+  box-shadow: 0 10px 22px #020b2040;
+}
+
+/* Larger screens get a larger invoice rather than wider margins. */
+@media (min-width: 1280px) and (min-height: 800px) {
+  .paper {
+    max-width: 580px;
+    padding: 40px 42px 36px;
+    font-size: 16px;
+  }
+}
+
+@media(max-width:900px) {
+  .story {
+    height: 520vh;
+  }
+  .hero {
+    inset: 64px 0 0;
+    grid-template-columns: minmax(0,1fr);
+    align-content: safe center;
+    padding-bottom: 8svh;
+    gap: 22px;
+  }
+  .found,.paper .lines,.paper small,.note {
+    display: none;
+  }
+  .stage h1 {
+    font-size: clamp(34px, min(10.6vw, 6svh), 64px);
+  }
+  .stage .lead {
+    font-size: 16px;
+    margin-top: 12px;
+  }
+  .cta {
+    margin-top: 16px;
+    gap: 10px;
+  }
+  .cta a {
+    min-height: 50px;
+    padding: 0 20px;
+    font-size: 15px;
+  }
+  .paper {
+    padding: 18px 20px;
+    font-size: 14px;
+    justify-self: center;
+    max-width: 430px;
+  }
+  .paper .pair b {
+    font-size: 16px;
+  }
+  .meta {
+    margin: 12px 0 6px;
+    gap: 6px 20px;
+  }
+  .sum {
+    margin-top: 4px;
+  }
+  .wide {
+    display: none!important;
+  }
+  .sheetWrap {
+    inset: 64px 0 0;
+  }
+  .grid {
+    font-size: 13px;
+  }
+  .grid th,.grid td {
+    padding: 0 5px;
+  }
+  .grid tr>:first-child {
+    width: 24px;
+  }
+  .grid .cols th:nth-child(2) {
+    width: auto!important;
+  }
+  .grid .cols th:nth-child(6) {
+    width: 17%;
+  }
+  .grid .cols th:nth-child(7) {
+    width: 23%;
+  }
+  .grid .cols th:nth-child(8) {
+    width: 25%;
+  }
+  .grid td.strong {
+    white-space: normal;
+    line-height: 1.2;
+  }
+  .grid th,.grid td {
+    height: clamp(38px,6vh,48px);
+  }
+  .status {
+    padding: 5px 7px;
+    font-size: 12px;
+  }
+  .workbook .bar em,.tabs em {
+    display: none;
+  }
+}
+
+@media (min-width: 901px) and (min-height: 940px) {
+  .hero {
+    padding-bottom: 24svh;
+  }
+}
+
+@media (min-width: 600px) and (max-width: 900px) {
+  .hero {
+    padding-bottom: 18svh;
+  }
+
+  .hero .paper {
+    max-width: none;
+    padding: 32px 36px;
+    margin-top: 16px;
+    font-size: 18px;
+  }
+
+  .hero .paper .pair b {
+    font-size: 22px;
+  }
+}
+
+@media(max-width:900px) and (max-height:620px) {
+  .hero .lead {
+    display: none;
+  }
+}
+
+@media(prefers-reduced-motion:reduce) {
+  .play .paper {
+    animation: none;
+  }
+  .cta a {
+    transition: none;
+  }
+}
+
+.kind {
+  text-align: right;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+/* Reduced motion: two ordinary sections, nothing pinned. */
+.still {
+  height: auto;
+}
+
+.still .stage {
+  position: static;
+  height: auto;
+  overflow: visible;
+}
+
+.still .hero {
+  position: static;
+  padding-block: 120px 70px;
+}
+
+.still .night {
+  display: none;
+}
+
+.still .sheetWrap {
+  position: static;
+  visibility: visible !important;
+  padding-block: 80px;
+  background: #082f73;
+}

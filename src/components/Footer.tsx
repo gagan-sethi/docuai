@@ -1,8 +1,8 @@
 "use client";
 
 import { Mail, MapPin } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
-import BrandLogo from "@/components/BrandLogo";
 import {
   BLOG_LIVE,
   COMPANY_CITY,
@@ -24,7 +24,6 @@ const productLinks: FooterLink[] = [
   { name: "Features", href: "/#features" },
   { name: "Financial Intelligence", href: "/#financial-intelligence" },
   { name: "How It Works", href: "/#how-it-works" },
-  { name: "Batch Processing", href: "/#batch-merge" },
   { name: "Pricing", href: "/pricing" },
   { name: "Sample Output", href: "/#demo" },
 ];
@@ -64,10 +63,13 @@ export default function Footer() {
         <div className="grid grid-cols-2 gap-8 py-16 md:grid-cols-3 lg:grid-cols-6">
           {/* Brand */}
           <div className="col-span-2">
-            <Link href="/" className="mb-4 flex items-center gap-2.5">
-              <BrandLogo
-                className="h-11 w-[178px] rounded-xl bg-white px-2.5 py-1.5 shadow-lg shadow-black/20"
-                imageClassName="h-full w-full"
+            <Link href="/" aria-label="Invonix home" className="mb-6 inline-block">
+              <Image
+                src="/brand/invonix-wordmark-light.png"
+                alt="Invonix"
+                width={397}
+                height={87}
+                className="h-auto w-[184px]"
               />
             </Link>
             <p className="mb-6 max-w-xs text-sm leading-relaxed text-slate-400">
@@ -121,10 +123,10 @@ export default function Footer() {
 
         {/* Bottom bar */}
         <div className="flex flex-col items-center justify-between gap-4 border-t border-slate-800 py-6 sm:flex-row">
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-slate-400">
             © {new Date().getFullYear()} Invonix. All rights reserved.
           </p>
-          <p className="text-xs text-slate-600">Powered by AI • Built in Dubai</p>
+          <p className="text-sm text-slate-400">Powered by AI • Built in Dubai</p>
         </div>
       </div>
     </footer>
