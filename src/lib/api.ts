@@ -40,9 +40,9 @@ export function apiUrl(path: string): string {
  * Bearer-token session management.
  *
  * R3-25: Never persist raw session JWT in permanent localStorage.
- * Tokens are kept in memory and tab-scoped sessionStorage (which terminates
- * when the tab/window is closed). The server sets an HttpOnly cookie
- * for secure credentialed calls across requests.
+ * The server's HttpOnly cookie is the session. A token is kept, in memory and
+ * tab-scoped sessionStorage, only where the browser blocks that cookie (see
+ * establishSession) and while an admin views as a customer.
  */
 const AUTH_TOKEN_KEY = "docuai_auth_token"; // legacy key purged on load
 const AUTH_SESSION_KEY = "docuai_session_token";
@@ -101,27 +101,63 @@ export function getAuthToken(): string | null {
 }
 
 /**
- * Extract authenticated user ID or identifier from JWT payload.
- * Used for client-side storage isolation so User B never sees User A's data.
+ * Finish a sign-in (R3-25).
+ *
+ * The server has set an HttpOnly cookie that page scripts cannot read. If the
+ * browser sends it back, the token is dropped and never stored. Browsers that
+ * block the cookie, because the API is on another site, still need the token
+ * in this tab; that ends once the API shares the portal's domain.
  */
-export function getAuthenticatedUserId(): string | null {
-  const token = getAuthToken();
-  if (!token) return null;
+export async function establishSession(token: string | undefined | null): Promise<void> {
+  markSignedIn(true);
+  let cookieWorks = false;
   try {
-    const parts = token.split(".");
-    if (parts.length >= 2) {
-      const payload = JSON.parse(atob(parts[1]));
-      return payload.userId || payload.id || payload.sub || payload.email || null;
-    }
+    // Plain fetch: apiFetch would attach a token and hide a blocked cookie.
+    const res = await fetch(apiUrl("/api/auth/me"), { credentials: "include", cache: "no-store" });
+    const user = res.ok ? (await res.json())?.user : null;
+    // The cookie must be for this sign-in, not one left by another account.
+    cookieWorks = Boolean(user?._id) && (!token || String(user._id) === tokenUserId(token));
   } catch {
-    // ignore decoding errors
+    /* offline or blocked: keep the token */
   }
-  return null;
+  setAuthToken(cookieWorks ? null : token);
+}
+
+function tokenUserId(token: string): string | null {
+  try {
+    const body = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(body)).userId || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Not a secret: only remembers that someone signed in, to word public pages. */
+const SIGNED_IN_KEY = "invonix.signedIn";
+
+function markSignedIn(value: boolean): void {
+  try {
+    if (value) window.localStorage.setItem(SIGNED_IN_KEY, "1");
+    else window.localStorage.removeItem(SIGNED_IN_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export function isSignedIn(): boolean {
+  if (typeof window === "undefined") return false;
+  if (getAuthToken()) return true;
+  try {
+    return window.localStorage.getItem(SIGNED_IN_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
 export function clearAuthToken(): void {
   inMemoryAuthToken = null;
   if (typeof window === "undefined") return;
+  markSignedIn(false);
   try {
     window.sessionStorage.removeItem(AUTH_SESSION_KEY);
     window.localStorage.removeItem(AUTH_TOKEN_KEY);

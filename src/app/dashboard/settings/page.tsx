@@ -38,7 +38,9 @@ import {
   ExternalLink,
   Download,
   Trash2,
+  MonitorSmartphone,
 } from "lucide-react";
+import { SessionList, TwoFactorControls } from "@/components/dashboard/SecuritySection";
 import Sidebar from "@/components/dashboard/Sidebar";
 import TopBar from "@/components/dashboard/TopBar";
 import { useSidebarOffset } from "@/lib/useSidebarOffset";
@@ -55,6 +57,7 @@ interface MeUser {
   plan?: string;
   isEmailVerified?: boolean;
   isWhatsAppLinked?: boolean;
+  twoFactorEnabled?: boolean;
 }
 
 interface Preferences {
@@ -158,6 +161,29 @@ export default function SettingsPage() {
               <ProfileSection me={me} onSaved={(u) => { setMe(u); showToast({ type: "success", message: "Profile updated" }); }} onError={(m) => showToast({ type: "error", message: m })} />
               <EmailSection me={me} onUpdated={(email) => { setMe((prev) => prev ? { ...prev, email, isEmailVerified: false } : prev); showToast({ type: "success", message: "Verification email sent" }); }} onError={(m) => showToast({ type: "error", message: m })} />
               <PasswordSection email={me?.email} onSent={() => showToast({ type: "success", message: "Password reset link sent" })} onError={(m) => showToast({ type: "error", message: m })} />
+              <Section
+                icon={<ShieldCheck className="w-4 h-4" />}
+                title="Two-factor login"
+                description="A second check when you sign in."
+              >
+                <TwoFactorControls
+                  enabled={Boolean(me?.twoFactorEnabled)}
+                  email={me?.email}
+                  onChange={(twoFactorEnabled) => setMe((prev) => (prev ? { ...prev, twoFactorEnabled } : prev))}
+                  onDone={(message) => showToast({ type: "success", message })}
+                  onError={(message) => showToast({ type: "error", message })}
+                />
+              </Section>
+              <Section
+                icon={<MonitorSmartphone className="w-4 h-4" />}
+                title="Signed-in devices"
+                description="Sign out any device you do not recognise, then reset your password."
+              >
+                <SessionList
+                  onDone={(message) => showToast({ type: "success", message })}
+                  onError={(message) => showToast({ type: "error", message })}
+                />
+              </Section>
               {/* WhatsApp auto-merge settings — offering to configure intake
                   the product is not accepting yet would be the same promise
                   gap CB-09 flagged elsewhere. */}

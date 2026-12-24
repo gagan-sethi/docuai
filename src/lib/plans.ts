@@ -9,7 +9,7 @@
  * review). Both surfaces now derive from this module, so they cannot drift.
  */
 
-import { API_BASE_URL, apiFetch, apiUrl, getAuthToken } from "./api";
+import { API_BASE_URL, apiFetch, apiUrl, isSignedIn } from "./api";
 import { WHATSAPP_LIVE } from "./siteConfig";
 
 export type CampaignDiscount = {
@@ -392,7 +392,7 @@ export function planSignupHref(plan: DisplayPlan, isAuthenticated?: boolean): st
   const authed =
     typeof isAuthenticated === "boolean"
       ? isAuthenticated
-      : typeof window !== "undefined" && Boolean(getAuthToken());
+      : typeof window !== "undefined" && isSignedIn();
 
   if (!plan.planId) {
     return authed ? "/dashboard/billing?managePlan=true" : "/signup";

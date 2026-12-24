@@ -16,7 +16,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import AuthLayout from "@/components/auth/AuthLayout";
 import BrandLogo from "@/components/BrandLogo";
-import { apiFetch, apiUrl, setAuthToken } from "@/lib/api";
+import { apiFetch, apiUrl, establishSession } from "@/lib/api";
 // import { GoogleLogin } from "@react-oauth/google";
 import { useGoogleLogin } from "@react-oauth/google";
 
@@ -28,10 +28,12 @@ function GoogleSignInButton({
   isLoading,
   setIsLoading,
   setError,
+  onChallenge,
 }: {
   isLoading: boolean;
   setIsLoading: (loading: boolean) => void;
   setError: (message: string) => void;
+  onChallenge: (challenge: string) => void;
 }) {
   const router = useRouter();
   const googleLogin = useGoogleLogin({
@@ -61,8 +63,13 @@ function GoogleSignInButton({
           return;
         }
 
-        // Cookie-independent fallback for browsers blocking third-party cookies
-        setAuthToken(data.token);
+        if (data.require2FA) {
+          onChallenge(data.challenge);
+          setIsLoading(false);
+          return;
+        }
+
+        await establishSession(data.token);
         router.push("/dashboard");
       } catch {
         setError("Google login failed");
@@ -104,6 +111,102 @@ function GoogleSignInButton({
   );
 }
 
+/** Second step for accounts with two-factor login. */
+function CodeStep({
+  challenge,
+  onSignedIn,
+  onRestart,
+}: {
+  challenge: string;
+  onSignedIn: () => void;
+  onRestart: (message: string) => void;
+}) {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("We emailed you a 6-digit code. It works for 10 minutes.");
+
+  const call = async (path: string, body: object): Promise<{ token?: string; message?: string } | null> => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await apiFetch(apiUrl(path), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ challenge, ...body }),
+      });
+      const data = await res.json();
+      if (res.ok) return data;
+      if (data.code === "CHALLENGE_EXPIRED") onRestart(data.error);
+      else setError(data.error || "Something went wrong. Please try again.");
+    } catch {
+      setError("Something went wrong. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+    return null;
+  };
+
+  const verify = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const data = await call("/api/auth/login/verify", { code });
+    if (!data) return;
+    setBusy(true);
+    await establishSession(data.token);
+    onSignedIn();
+  };
+
+  const resend = async () => {
+    const data = await call("/api/auth/login/resend", {});
+    if (data) {
+      setCode("");
+      setNotice(data.message || "We sent a new code.");
+    }
+  };
+
+  return (
+    <form onSubmit={verify} className="space-y-5">
+      <div>
+        <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Enter your code</h1>
+        <p className="mt-2 text-sm text-muted" role="status">{notice}</p>
+      </div>
+      {error && (
+        <div role="alert" className="flex items-center gap-2 p-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl">
+          <AlertCircle className="w-4 h-4 flex-shrink-0" />
+          {error}
+        </div>
+      )}
+      <label className="block text-sm font-medium text-slate-700">
+        6-digit code
+        <input
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          autoFocus
+          maxLength={6}
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+          className="mt-1.5 w-full px-4 py-3 text-lg tracking-[0.4em] bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+        />
+      </label>
+      <button
+        type="submit"
+        disabled={busy || code.length !== 6}
+        className="w-full flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-semibold text-white bg-gradient-to-r from-primary to-primary-dark rounded-xl disabled:opacity-60 disabled:cursor-not-allowed"
+      >
+        {busy ? <Loader2 className="w-4.5 h-4.5 animate-spin" /> : "Log in"}
+      </button>
+      <div className="flex justify-between text-sm">
+        <button type="button" onClick={resend} disabled={busy} className="font-medium text-primary disabled:opacity-50">
+          Send a new code
+        </button>
+        <button type="button" onClick={() => onRestart("")} disabled={busy} className="text-slate-500">
+          Back to login
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function LoginPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -113,6 +216,8 @@ function LoginPageContent() {
   const [isLoading, setIsLoading] = useState(false);
   const [form, setForm] = useState({ email: "", password: "" });
   const [rememberMe, setRememberMe] = useState(false);
+  /** Set once the password is accepted and a code has been emailed. */
+  const [challenge, setChallenge] = useState<string | null>(null);
   const [error, setError] = useState(
     verificationStatus === "error" ? verificationMessage : "",
   );
@@ -170,8 +275,13 @@ function LoginPageContent() {
         return;
       }
 
-      // Cookie-independent fallback for browsers blocking third-party cookies
-      setAuthToken(data.token);
+      if (data.require2FA) {
+        setChallenge(data.challenge);
+        setIsLoading(false);
+        return;
+      }
+
+      await establishSession(data.token);
 
       // Redirect to dashboard on success
       router.push("/dashboard");
@@ -187,6 +297,22 @@ function LoginPageContent() {
         <div className="flex items-center justify-center py-20">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
+      </AuthLayout>
+    );
+  }
+
+  if (challenge) {
+    return (
+      <AuthLayout>
+        <CodeStep
+          challenge={challenge}
+          onSignedIn={() => router.push("/dashboard")}
+          onRestart={(message) => {
+            setChallenge(null);
+            setForm((prev) => ({ ...prev, password: "" }));
+            setError(message);
+          }}
+        />
       </AuthLayout>
     );
   }
@@ -381,6 +507,7 @@ function LoginPageContent() {
                 isLoading={isLoading}
                 setIsLoading={setIsLoading}
                 setError={setError}
+                onChallenge={setChallenge}
               />
             </div>
           </>

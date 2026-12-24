@@ -36,7 +36,7 @@ import {
   Mail,
   Lock,
 } from "lucide-react";
-import { apiFetch, apiUrl } from "@/lib/api";
+import { apiFetch, apiUrl, establishSession } from "@/lib/api";
 
 interface InvitePreview {
   email: string;
@@ -117,8 +117,8 @@ function AcceptInner() {
         setSubmitErr(data?.error || "We couldn't accept this invitation.");
         return;
       }
+      await establishSession(data.token);
       setAccepted(true);
-      // Redirect into the dashboard once the cookie is set.
       setTimeout(() => router.push("/dashboard"), 1200);
     } catch {
       setSubmitErr("Network error. Please try again.");

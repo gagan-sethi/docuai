@@ -1,10 +1,14 @@
 import type { ProcessedDocument } from "./types";
 import { formatShortDate } from "./dates";
-import { getAuthenticatedUserId } from "./api";
+import { apiFetch } from "./api";
 
+/**
+ * Batches are read from the documents themselves. The browser used to keep its
+ * own copy, which outlived the session on shared computers (R3-07).
+ */
 export interface UploadBatchRecord {
   id: string;
-  number: number;
+  number?: number;
   label: string;
   uploadedAt: string;
   documentCount: number;
@@ -24,41 +28,6 @@ export interface BatchSummary {
   fileNames: string[];
   createdBy?: string;
   status?: UploadBatchRecord["status"];
-}
-
-function getBatchStorageKey(): string | null {
-  const userId = getAuthenticatedUserId();
-  return userId ? `docuai.uploadBatches.${userId}` : null;
-}
-
-function canUseStorage(): boolean {
-  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
-}
-
-function readBatches(): UploadBatchRecord[] {
-  if (!canUseStorage()) return [];
-  const key = getBatchStorageKey();
-  if (!key) return [];
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeBatches(batches: UploadBatchRecord[]) {
-  if (!canUseStorage()) return;
-  const key = getBatchStorageKey();
-  if (!key) return;
-  window.localStorage.setItem(key, JSON.stringify(batches));
-}
-
-function upsertBatch(batch: UploadBatchRecord) {
-  const batches = readBatches();
-  writeBatches([batch, ...batches.filter((item) => item.id !== batch.id)]);
 }
 
 function padBatchNumber(value: number): string {
@@ -87,18 +56,15 @@ export function batchSummaryLine(batch: Pick<BatchSummary, "label" | "documentCo
   return `${batch.label} - ${batch.documentCount} document${batch.documentCount === 1 ? "" : "s"} uploaded on ${batchDateLabel(batch.uploadedAt)}`;
 }
 
-export function getStoredBatches(): UploadBatchRecord[] {
-  return readBatches();
-}
-
-export function createUploadBatch(fileNames: string[], createdBy?: string): UploadBatchRecord {
-  const batches = readBatches();
-  const number = batches.reduce((max, batch) => Math.max(max, batch.number || 0), 0) + 1;
+/**
+ * Used only if the server could not number the batch. It has no number, so it
+ * cannot clash with a real one, and it lives only as long as the page.
+ */
+function unnumberedBatch(fileNames: string[], createdBy?: string): UploadBatchRecord {
   const uploadedAt = new Date().toISOString();
-  const batch: UploadBatchRecord = {
-    id: `batch-${padBatchNumber(number)}-${uploadedAt.slice(0, 10)}`,
-    number,
-    label: formatBatchLabel(number),
+  return {
+    id: `batch-${crypto.randomUUID()}`,
+    label: `Upload ${batchDateLabel(uploadedAt)}`,
     uploadedAt,
     documentCount: fileNames.length,
     documentIds: [],
@@ -106,8 +72,6 @@ export function createUploadBatch(fileNames: string[], createdBy?: string): Uplo
     createdBy,
     status: "processing",
   };
-  writeBatches([batch, ...batches]);
-  return batch;
 }
 
 export async function createUploadBatchFromApi(
@@ -116,7 +80,7 @@ export async function createUploadBatchFromApi(
   createdBy?: string
 ): Promise<UploadBatchRecord> {
   try {
-    const res = await fetch(endpoint, {
+    const res = await apiFetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
@@ -137,36 +101,13 @@ export async function createUploadBatchFromApi(
           createdBy: batch.createdBy || createdBy,
           status: batch.status || "processing",
         };
-        upsertBatch(record);
         return record;
       }
     }
   } catch {
-    /* fall back to local batch generation below */
+    /* fall through to an unnumbered batch */
   }
-  return createUploadBatch(fileNames, createdBy);
-}
-
-export function recordBatchDocument(batchId: string, documentId: string, fileName?: string) {
-  const batches = readBatches();
-  const updated = batches.map((batch) => {
-    if (batch.id !== batchId) return batch;
-    const documentIds = Array.from(new Set([...batch.documentIds, documentId]));
-    const fileNames = fileName ? Array.from(new Set([...batch.fileNames, fileName])) : batch.fileNames;
-    return { ...batch, documentIds, fileNames };
-  });
-  writeBatches(updated);
-}
-
-export function completeUploadBatch(batchId: string) {
-  const batches = readBatches();
-  const updated = batches.map((batch) => {
-    if (batch.id !== batchId) return batch;
-    const status: UploadBatchRecord["status"] =
-      batch.documentIds.length >= batch.documentCount ? "complete" : "partial";
-    return { ...batch, status };
-  });
-  writeBatches(updated);
+  return unnumberedBatch(fileNames, createdBy);
 }
 
 export function getDocumentBatchId(doc: ProcessedDocument): string {
@@ -179,49 +120,8 @@ export function getDocumentBatchLabel(doc: ProcessedDocument): string {
   return doc.batchId || "Unbatched";
 }
 
-export function annotateDocumentsWithBatches(docs: ProcessedDocument[]): ProcessedDocument[] {
-  const batches = readBatches();
-  if (batches.length === 0) return docs;
-
-  const byDocumentId = new Map<string, UploadBatchRecord>();
-  for (const batch of batches) {
-    for (const docId of batch.documentIds) {
-      byDocumentId.set(docId, batch);
-    }
-  }
-
-  return docs.map((doc) => {
-    if (doc.batchId) return doc;
-    const batch = byDocumentId.get(doc.id);
-    if (!batch) return doc;
-    return {
-      ...doc,
-      batchId: batch.id,
-      batchLabel: batch.label,
-      batchNumber: batch.number,
-      batchUploadedAt: batch.uploadedAt,
-      batchDocumentCount: batch.documentCount,
-      createdByName: doc.createdByName || batch.createdBy,
-    };
-  });
-}
-
 export function buildBatchSummaries(docs: ProcessedDocument[] = []): BatchSummary[] {
   const map = new Map<string, BatchSummary>();
-
-  for (const batch of readBatches()) {
-    map.set(batch.id, {
-      id: batch.id,
-      number: batch.number,
-      label: batch.label,
-      uploadedAt: batch.uploadedAt,
-      documentCount: batch.documentCount,
-      documentIds: [...batch.documentIds],
-      fileNames: [...batch.fileNames],
-      createdBy: batch.createdBy,
-      status: batch.status,
-    });
-  }
 
   for (const doc of docs) {
     if (!doc.batchId) continue;

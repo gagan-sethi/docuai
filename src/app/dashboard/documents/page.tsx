@@ -47,7 +47,6 @@ import { AiProcessingIndicators, ClassificationConfidenceBadge, DocTypeBadge, Do
 import { deriveFinancialSummary, formatMoney, getClassificationConfidence, resolveDocTypeCode, getDocTypeMeta, getCategoryMeta } from "@/lib/finance";
 import type { BatchSummary } from "@/lib/batches";
 import {
-  annotateDocumentsWithBatches,
   batchDateLabel,
   batchFileReference,
   batchSummaryLine,
@@ -554,7 +553,7 @@ export default function DocumentsPage() {
 
       if (res.ok) {
         const data = await res.json();
-        setDocs(annotateDocumentsWithBatches(data.documents || []));
+        setDocs(data.documents || []);
       }
     } catch { }
     setLoading(false);
@@ -2249,8 +2248,8 @@ function DocDetailDrawer({ doc, onClose, onDelete }: { doc: ProcessedDocument; o
                     {doc.lineItems.slice(0, 8).map((item) => (
                       <tr key={item.id}>
                         <td className="px-3 py-2 text-slate-700 truncate max-w-[180px]">{item.description}</td>
-                        <td className="px-3 py-2 text-right text-slate-600">{item.qty}</td>
-                        <td className="px-3 py-2 text-right font-semibold text-slate-800">{item.total}</td>
+                        <td className="px-3 py-2 text-right text-slate-600">{item.qty ?? "—"}</td>
+                        <td className="px-3 py-2 text-right font-semibold text-slate-800">{item.total || "—"}</td>
                       </tr>
                     ))}
                   </tbody>

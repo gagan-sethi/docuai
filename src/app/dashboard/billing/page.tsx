@@ -41,7 +41,7 @@ import Sidebar from "@/components/dashboard/Sidebar";
 import TopBar from "@/components/dashboard/TopBar";
 import { useSidebarOffset } from "@/lib/useSidebarOffset";
 import ManagePlanModal from "@/components/dashboard/ManagePlanModal";
-import { apiFetch, apiUrl, downloadApiFile, getAuthToken, handleUnauthorized } from "@/lib/api";
+import { apiFetch, apiUrl, downloadApiFile, handleUnauthorized, openApiFile } from "@/lib/api";
 
 interface PlanInfo {
   plan: string;
@@ -649,15 +649,15 @@ export default function BillingPage() {
                               <td className="px-5 py-3 text-right">
                                 <div className="inline-flex items-center gap-1.5">
                                   {/* Permanent / Dynamic View Link */}
-                                  <a
-                                    href={`${apiUrl(`/api/plan/invoice/${p.id}/view`)}${getAuthToken() ? `?token=${encodeURIComponent(getAuthToken()!)}` : ""}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
+                                  <button
+                                    type="button"
+                                    onClick={() => openApiFile(apiUrl(`/api/plan/invoice/${p.id}/view`)).catch(() => toast.error("We could not open this invoice. Please try again."))}
                                     title="View invoice"
+                                    aria-label="View invoice"
                                     className="p-1.5 rounded-lg text-slate-500 hover:text-primary hover:bg-primary/10 transition"
                                   >
                                     <ExternalLink className="w-3.5 h-3.5" />
-                                  </a>
+                                  </button>
 
                                   {/* Permanent PDF Download Button (never expires) */}
                                   <button

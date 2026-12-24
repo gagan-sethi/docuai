@@ -201,6 +201,51 @@ function DocumentPreview({ docId, fileType, fileName }: { docId: string; fileTyp
   );
 }
 
+const PAGE_SIZE = 50;
+/** The most the API returns at once. */
+const MAX_LISTED = 1000;
+
+async function fetchDocument(id: string): Promise<ProcessedDocument | null> {
+  try {
+    const res = await apiFetch(apiUrl(`/api/documents/${encodeURIComponent(id)}`));
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The newest other document waiting for review, loaded or not. */
+async function nextInReview(exceptId: string): Promise<string | null> {
+  try {
+    const res = await apiFetch(apiUrl("/api/documents?view=review&limit=2"));
+    const docs: ProcessedDocument[] = res.ok ? ((await res.json()).documents ?? []) : [];
+    return docs.find((d) => d.id !== exceptId)?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function useSupplierCategory(supplier: string, excludeId?: string): ExpenseCategory | null {
+  const [found, setFound] = useState<{ key: string; category: ExpenseCategory | null } | null>(null);
+  const key = `${supplier}|${excludeId ?? ""}`;
+  useEffect(() => {
+    if (!supplier) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ supplier, ...(excludeId ? { exclude: excludeId } : {}) });
+        const res = await apiFetch(apiUrl(`/api/documents/category-suggestion?${params}`));
+        const category = res.ok ? ((await res.json()).category as ExpenseCategory | null) : null;
+        if (!cancelled) setFound({ key, category });
+      } catch {
+        /* only a suggestion */
+      }
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [supplier, excludeId, key]);
+  return supplier && found?.key === key ? found.category : null;
+}
+
 function ReviewPageContent() {
   const searchParams = useSearchParams();
   const highlightId = searchParams.get("id") || searchParams.get("doc");
@@ -215,13 +260,18 @@ function ReviewPageContent() {
     errors?: number;
     processing?: number;
   } | null>(null);
-  const [serverTotal, setServerTotal] = useState<number | null>(null);
+  /** How many documents match the current tab and search. */
+  const [matchCount, setMatchCount] = useState(0);
+  const [pages, setPages] = useState(1);
+  /** The open document when it is not in the loaded list, e.g. from a link. */
+  const [detachedDoc, setDetachedDoc] = useState<ProcessedDocument | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [editingFields, setEditingFields] = useState<Record<string, string>>({});
   const [editingLineItems, setEditingLineItems] = useState<Record<string, Record<string, string>>>({});
   const [isEditing, setIsEditing] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>(() => {
     if (filterParam === "errors" || filterParam === "failed") return "errors";
     if (filterParam && ["review", "approved", "processing"].includes(filterParam)) return filterParam;
@@ -260,133 +310,80 @@ function ReviewPageContent() {
 
   const addToast = useCallback((message: string, type: Toast["type"] = "success") => { const id = ++toastCounter; setToasts((p) => [...p, { id, message, type }]); setTimeout(() => setToasts((p) => p.filter((t) => t.id !== id)), type === "error" ? 6000 : 3500); }, []);
   const dismissToast = useCallback((id: number) => setToasts((p) => p.filter((t) => t.id !== id)), []);
-  const currentDoc = useMemo(() => documents.find((d) => d.id === selectedDocId) ?? null, [documents, selectedDocId]);
+  const currentDoc = useMemo(() => documents.find((d) => d.id === selectedDocId) ?? (detachedDoc?.id === selectedDocId ? detachedDoc : null), [documents, selectedDocId, detachedDoc]);
 
-  // R3-24: Derive category suggestion based on previous approvals/edits for the same supplier
-  const supplierHistoryCategory = useMemo(() => {
-    if (!currentDoc) return null;
-    const currentSupplier = (
-      currentDoc.financial?.counterparty ||
-      currentDoc.fields?.find(f => /supplier|vendor|counterparty|seller/i.test(f.label))?.value ||
-      ""
-    ).toLowerCase().trim();
-    if (!currentSupplier) return null;
-
-    const categoryCounts: Record<string, number> = {};
-    for (const d of documents) {
-      if (d.id === currentDoc.id) continue;
-      const dSupplier = (
-        d.financial?.counterparty ||
-        d.fields?.find(f => /supplier|vendor|counterparty|seller/i.test(f.label))?.value ||
-        ""
-      ).toLowerCase().trim();
-      if (!dSupplier) continue;
-
-      const isMatch = dSupplier === currentSupplier ||
-        (dSupplier.length >= 3 && currentSupplier.includes(dSupplier)) ||
-        (currentSupplier.length >= 3 && dSupplier.includes(currentSupplier));
-
-      if (isMatch) {
-        const cat = normalizeExpenseCategory(d.expenseCategory);
-        if (cat && cat !== "uncategorized") {
-          categoryCounts[cat] = (categoryCounts[cat] || 0) + (d.expenseCategoryManual ? 3 : 1);
-        }
-      }
-    }
-
-    const sorted = Object.entries(categoryCounts).sort((a, b) => b[1] - a[1]);
-    return sorted.length > 0 ? (sorted[0][0] as ExpenseCategory) : null;
-  }, [currentDoc, documents]);
-
-  const recoverySupplierHistoryCategory = useMemo(() => {
-    const trimmed = recoveryCounterparty.toLowerCase().trim();
-    if (!trimmed) return null;
-
-    const categoryCounts: Record<string, number> = {};
-    for (const d of documents) {
-      const dSupplier = (
-        d.financial?.counterparty ||
-        d.fields?.find(f => /supplier|vendor|counterparty|seller/i.test(f.label))?.value ||
-        ""
-      ).toLowerCase().trim();
-      if (!dSupplier) continue;
-
-      const isMatch = dSupplier === trimmed ||
-        (dSupplier.length >= 3 && trimmed.includes(dSupplier)) ||
-        (trimmed.length >= 3 && dSupplier.includes(trimmed));
-
-      if (isMatch) {
-        const cat = normalizeExpenseCategory(d.expenseCategory);
-        if (cat && cat !== "uncategorized") {
-          categoryCounts[cat] = (categoryCounts[cat] || 0) + (d.expenseCategoryManual ? 3 : 1);
-        }
-      }
-    }
-
-    const sorted = Object.entries(categoryCounts).sort((a, b) => b[1] - a[1]);
-    return sorted.length > 0 ? (sorted[0][0] as ExpenseCategory) : null;
-  }, [recoveryCounterparty, documents]);
-  const filteredDocs = useMemo(() => documents.filter((doc) => {
-    const ms = !searchQuery || doc.fileName.toLowerCase().includes(searchQuery.toLowerCase()) || doc.docType?.toLowerCase().includes(searchQuery.toLowerCase());
-    const mf = statusFilter === "all" ||
-      (statusFilter === "errors" && doc.status === "error") ||
-      doc.status === statusFilter;
-    return ms && mf;
-  }), [documents, searchQuery, statusFilter]);
+  // R3-24: the category earlier documents gave this supplier.
+  const currentSupplier = (
+    currentDoc?.financial?.counterparty ||
+    currentDoc?.fields?.find((f) => /supplier|vendor|counterparty|seller/i.test(f.label))?.value ||
+    ""
+  ).trim();
+  const supplierHistoryCategory = useSupplierCategory(currentSupplier, currentDoc?.id);
+  const recoverySupplierHistoryCategory = useSupplierCategory(recoveryCounterparty.trim());
   const hasProcessingDocs = useMemo(() => documents.some((d) => ["uploading", "uploaded", "processing", "structuring"].includes(d.status)), [documents]);
-  const statusCounts = useMemo(() => {
-    const c: Record<string, number> = { all: documents.length };
-    documents.forEach((d) => {
-      if (d.status === "error") c.errors = (c.errors || 0) + 1;
-      else c[d.status] = (c[d.status] || 0) + 1;
-    });
-    return c;
-  }, [documents]);
   const isEditable = currentDoc?.status === "review";
 
   const lastProcessedUrlDocId = useRef<string | null>(null);
   const initialMountDone = useRef(false);
 
+  const selectedIdRef = useRef<string | null>(null);
+  const requestRef = useRef(0);
+  useEffect(() => { selectedIdRef.current = selectedDocId; }, [selectedDocId]);
+
+  // A search waits for a pause in typing; a new search or tab starts at the top.
+  useEffect(() => { const t = setTimeout(() => { setSearchTerm(searchQuery.trim()); setPages(1); }, 300); return () => clearTimeout(t); }, [searchQuery]);
+
   const fetchDocuments = useCallback(async () => {
+    const request = ++requestRef.current;
     try {
-      const res = await apiFetch(apiUrl("/api/documents?limit=1000"), { credentials: "include" });
+      const params = new URLSearchParams({ limit: String(pages * PAGE_SIZE) });
+      if (statusFilter !== "all") params.set("view", statusFilter);
+      if (searchTerm) params.set("search", searchTerm);
+      const res = await apiFetch(apiUrl(`/api/documents?${params}`));
       if (!res.ok) throw new Error();
       const data = await res.json();
-      setDocuments(data.documents ?? []);
-      if (data.stats) {
-        setServerStats(data.stats);
-      }
-      if (typeof data.total === "number") {
-        setServerTotal(data.total);
-      }
+      const list: ProcessedDocument[] = data.documents ?? [];
+
+      // Keep the open document up to date when the list does not include it.
+      const openId = selectedIdRef.current;
+      let detached: ProcessedDocument | null = null;
+      if (openId && !list.some((d) => d.id === openId)) detached = await fetchDocument(openId);
+
+      if (request !== requestRef.current) return; // a newer search has started
+      setDocuments(list);
+      if (detached) setDetachedDoc(detached);
+      if (data.stats) setServerStats(data.stats);
+      setMatchCount(data.total ?? list.length);
     } catch {
       /* retry */
     } finally {
-      setLoading(false);
+      if (request === requestRef.current) setLoading(false);
     }
-  }, []);
+  }, [pages, statusFilter, searchTerm]);
 
-  useEffect(() => { fetchDocuments(); }, [fetchDocuments]);
+  useEffect(() => { void Promise.resolve().then(fetchDocuments); }, [fetchDocuments]);
+
+  // A document opened from a link may be on a page that is not loaded.
+  useEffect(() => {
+    if (!selectedDocId || currentDoc) return;
+    let cancelled = false;
+    fetchDocument(selectedDocId).then((doc) => { if (!cancelled && doc) setDetachedDoc(doc); });
+    return () => { cancelled = true; };
+  }, [selectedDocId, currentDoc]);
 
   // Sync selectedDocId when URL query param changes from external navigation or initial load
   useEffect(() => {
-    if (documents.length === 0) return;
-
     if (highlightId && highlightId !== lastProcessedUrlDocId.current) {
       lastProcessedUrlDocId.current = highlightId;
-      const target = documents.find((d) => d.id === highlightId);
-      if (target) {
-        setSelectedDocId(highlightId);
-        if (statusFilter !== "all" && target.status !== statusFilter) {
-          setStatusFilter("all");
-        }
-        return;
-      }
+      initialMountDone.current = true;
+      setSelectedDocId(highlightId);
+      return;
     }
+    if (documents.length === 0) return;
 
     if (!initialMountDone.current && !selectedDocId) {
       initialMountDone.current = true;
-      const targetList = filteredDocs.length > 0 ? filteredDocs : documents;
+      const targetList = documents;
       const f = targetList.find((d) =>
         statusFilter === "errors"
           ? d.status === "error"
@@ -398,7 +395,7 @@ function ReviewPageContent() {
         lastProcessedUrlDocId.current = defaultId;
       }
     }
-  }, [highlightId, documents, selectedDocId, statusFilter, filteredDocs]);
+  }, [highlightId, documents, selectedDocId, statusFilter]);
 
   useEffect(() => { const ms = hasProcessingDocs ? 3000 : 10000; const t = setInterval(fetchDocuments, ms); return () => clearInterval(t); }, [fetchDocuments, hasProcessingDocs]);
 
@@ -422,22 +419,12 @@ function ReviewPageContent() {
     setShowDuplicateConfirm(false);
     setIsEditing(false);
     lastProcessedUrlDocId.current = docId;
-    const target = documents.find((d) => d.id === docId);
-    if (target) {
-      if (statusFilter !== "all" && target.status !== statusFilter) {
-        setStatusFilter("all");
-      }
-      setSelectedDocId(docId);
-      if (typeof window !== "undefined") {
-        const url = new URL(window.location.href);
-        url.searchParams.set("doc", docId);
-        url.searchParams.delete("id");
-        window.history.replaceState(null, "", url.toString());
-      }
-    } else {
-      window.location.href = `/dashboard/review?doc=${docId}`;
-    }
-  }, [documents, statusFilter]);
+    setSelectedDocId(docId);
+    const url = new URL(window.location.href);
+    url.searchParams.set("doc", docId);
+    url.searchParams.delete("id");
+    window.history.replaceState(null, "", url.toString());
+  }, []);
 
   const handleMouseDown = useCallback(() => { isDragging.current = true; document.body.style.cursor = "col-resize"; document.body.style.userSelect = "none"; }, []);
   useEffect(() => { const onMove = (e: MouseEvent) => { if (!isDragging.current) return; const el = document.getElementById("split-container"); if (!el) return; const rect = el.getBoundingClientRect(); setPreviewWidth(Math.max(25, Math.min(75, ((e.clientX - rect.left) / rect.width) * 100))); }; const onUp = () => { isDragging.current = false; document.body.style.cursor = ""; document.body.style.userSelect = ""; }; window.addEventListener("mousemove", onMove); window.addEventListener("mouseup", onUp); return () => { window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); }; }, []);
@@ -588,7 +575,7 @@ function ReviewPageContent() {
     fetchDocuments,
   ]);
 
-  const startEditing = useCallback(() => { if (!currentDoc || !isEditable) return; const fm: Record<string, string> = {}; currentDoc.fields.forEach((f) => (fm[f.id] = f.value)); setEditingFields(fm); const im: Record<string, Record<string, string>> = {}; currentDoc.lineItems.forEach((li) => { im[li.id] = { code: li.code, description: li.description, qty: String(li.qty), unitPrice: li.unitPrice, total: li.total }; }); setEditingLineItems(im); setIsEditing(true); }, [currentDoc, isEditable]);
+  const startEditing = useCallback(() => { if (!currentDoc || !isEditable) return; const fm: Record<string, string> = {}; currentDoc.fields.forEach((f) => (fm[f.id] = f.value)); setEditingFields(fm); const im: Record<string, Record<string, string>> = {}; currentDoc.lineItems.forEach((li) => { im[li.id] = { code: li.code, description: li.description, qty: li.qty == null ? "" : String(li.qty), unitPrice: li.unitPrice, total: li.total }; }); setEditingLineItems(im); setIsEditing(true); }, [currentDoc, isEditable]);
 
   const saveEdits = useCallback(async () => {
     if (!currentDoc) return; setActionLoading(true);
@@ -597,12 +584,13 @@ function ReviewPageContent() {
       const ui: LineItem[] = currentDoc.lineItems.map((li) => {
         const e = editingLineItems[li.id];
         if (!e) return li;
-        const parsedQuantity = Number(e.qty);
+        const quantity = String(e.qty ?? "").trim();
         return {
           ...li,
           code: e.code ?? li.code,
           description: e.description ?? li.description,
-          qty: Number.isFinite(parsedQuantity) ? parsedQuantity : li.qty,
+          // Clearing the box means "not stated", not 0.
+          qty: quantity === "" ? null : Number.isFinite(Number(quantity)) ? Number(quantity) : li.qty,
           unitPrice: e.unitPrice ?? li.unitPrice,
           total: e.total ?? li.total,
         };
@@ -652,15 +640,14 @@ function ReviewPageContent() {
       }
       addToast(`"${currentDoc.fileName}" approved`);
       setIsEditing(false);
-      const rem = documents.filter((d) => d.status === "review" && d.id !== currentDoc.id);
-      selectDocument(rem[0]?.id ?? null);
+      selectDocument(await nextInReview(currentDoc.id));
       await fetchDocuments();
     } catch (e: any) {
       addToast(e?.message || "Failed to approve", "error");
     } finally {
       setActionLoading(false);
     }
-  }, [currentDoc, documents, addToast, fetchDocuments, selectDocument]);
+  }, [currentDoc, addToast, fetchDocuments, selectDocument]);
 
   const submitReasonAction = useCallback(async () => {
     if (!currentDoc || !reasonDialog) return;
@@ -737,15 +724,14 @@ function ReviewPageContent() {
       }
       addToast(`"${currentDoc.fileName}" rejected`);
       setIsEditing(false);
-      const rem = documents.filter((d) => d.status === "review" && d.id !== currentDoc.id);
-      selectDocument(rem[0]?.id ?? null);
+      selectDocument(await nextInReview(currentDoc.id));
       await fetchDocuments();
     } catch (e: any) {
       addToast(e?.message || "Failed to reject", "error");
     } finally {
       setActionLoading(false);
     }
-  }, [currentDoc, documents, addToast, fetchDocuments, selectDocument]);
+  }, [currentDoc, addToast, fetchDocuments, selectDocument]);
 
   const copyJson = useCallback(() => { if (!currentDoc) return; navigator.clipboard.writeText(JSON.stringify({ fields: currentDoc.fields, lineItems: currentDoc.lineItems }, null, 2)); addToast("Copied JSON", "info"); }, [currentDoc, addToast]);
 
@@ -815,7 +801,7 @@ function ReviewPageContent() {
 
   if (loading) return (<div className="flex h-[80vh] items-center justify-center"><div className="flex flex-col items-center gap-4"><Loader2 className="h-8 w-8 animate-spin text-indigo-600" /><p className="text-gray-500">Loading documents...</p></div></div>);
 
-  if (documents.length === 0) return (<div className="flex h-[80vh] items-center justify-center"><div className="text-center"><FileText className="mx-auto h-16 w-16 text-gray-300" /><h2 className="mt-4 text-xl font-semibold text-gray-700">No documents yet</h2><p className="mt-2 text-gray-500">Upload a document to get started</p><a href="/dashboard/upload" className="mt-4 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 transition"><Upload className="h-4 w-4" /> Upload Document</a></div></div>);
+  if (documents.length === 0 && !currentDoc && !serverStats?.total) return (<div className="flex h-[80vh] items-center justify-center"><div className="text-center"><FileText className="mx-auto h-16 w-16 text-gray-300" /><h2 className="mt-4 text-xl font-semibold text-gray-700">No documents yet</h2><p className="mt-2 text-gray-500">Upload a document to get started</p><a href="/dashboard/upload" className="mt-4 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 transition"><Upload className="h-4 w-4" /> Upload Document</a></div></div>);
 
   const renderManualRecoveryForm = () => {
     if (!currentDoc) return null;
@@ -1302,10 +1288,10 @@ function ReviewPageContent() {
                   {currentDoc.lineItems.map((item) => { const ei = editingLineItems[item.id]; return (
                     <tr key={item.id} className="hover:bg-gray-50 transition">
                       <td className="px-3 py-2">{isEditing ? <input type="text" value={ei?.code ?? item.code} onChange={(e) => setEditingLineItems((p) => ({ ...p, [item.id]: { ...p[item.id], code: e.target.value } }))} className="w-full rounded border border-gray-300 px-2 py-1 text-xs focus:border-indigo-400 focus:outline-none" /> : <span className="font-mono text-xs text-gray-700">{item.code}</span>}</td>
-                      <td className="px-3 py-2">{isEditing ? <input type="text" value={ei?.description ?? item.description} onChange={(e) => setEditingLineItems((p) => ({ ...p, [item.id]: { ...p[item.id], description: e.target.value } }))} className="w-full rounded border border-gray-300 px-2 py-1 text-xs focus:border-indigo-400 focus:outline-none" /> : <span className="text-xs text-gray-900">{item.description}</span>}</td>
-                      <td className="px-3 py-2 text-right">{isEditing ? <input type="text" value={ei?.qty ?? String(item.qty)} onChange={(e) => setEditingLineItems((p) => ({ ...p, [item.id]: { ...p[item.id], qty: e.target.value } }))} className="w-16 rounded border border-gray-300 px-2 py-1 text-right text-xs focus:border-indigo-400 focus:outline-none" /> : <span className="text-xs text-gray-700">{item.qty}</span>}</td>
+                      <td className="px-3 py-2">{isEditing ? <input type="text" value={ei?.description ?? item.description} onChange={(e) => setEditingLineItems((p) => ({ ...p, [item.id]: { ...p[item.id], description: e.target.value } }))} className="w-full rounded border border-gray-300 px-2 py-1 text-xs focus:border-indigo-400 focus:outline-none" /> : <span className="text-xs text-gray-900">{item.description}</span>}{item.otherPrices?.map((p, i) => <span key={i} className="block text-[11px] text-gray-500">{p.label || "Other price"}: {p.value}</span>)}</td>
+                      <td className="px-3 py-2 text-right">{isEditing ? <input type="text" value={ei?.qty ?? (item.qty == null ? "" : String(item.qty))} onChange={(e) => setEditingLineItems((p) => ({ ...p, [item.id]: { ...p[item.id], qty: e.target.value } }))} className="w-16 rounded border border-gray-300 px-2 py-1 text-right text-xs focus:border-indigo-400 focus:outline-none" /> : <span className="text-xs text-gray-700">{item.qty ?? <span className="text-gray-400" title="Not stated on the document">—</span>}</span>}</td>
                       <td className="px-3 py-2 text-right">{isEditing ? <input type="text" value={ei?.unitPrice ?? item.unitPrice} onChange={(e) => setEditingLineItems((p) => ({ ...p, [item.id]: { ...p[item.id], unitPrice: e.target.value } }))} className="w-20 rounded border border-gray-300 px-2 py-1 text-right text-xs focus:border-indigo-400 focus:outline-none" /> : <span className="text-xs text-gray-700">{item.unitPrice}</span>}</td>
-                      <td className="px-3 py-2 text-right">{isEditing ? <input type="text" value={ei?.total ?? item.total} onChange={(e) => setEditingLineItems((p) => ({ ...p, [item.id]: { ...p[item.id], total: e.target.value } }))} className="w-20 rounded border border-gray-300 px-2 py-1 text-right text-xs focus:border-indigo-400 focus:outline-none" /> : <span className="text-xs font-medium text-gray-900">{item.total}</span>}</td>
+                      <td className="px-3 py-2 text-right">{isEditing ? <input type="text" value={ei?.total ?? item.total} onChange={(e) => setEditingLineItems((p) => ({ ...p, [item.id]: { ...p[item.id], total: e.target.value } }))} className="w-20 rounded border border-gray-300 px-2 py-1 text-right text-xs focus:border-indigo-400 focus:outline-none" /> : <span className="text-xs font-medium text-gray-900">{item.total || "—"}</span>}</td>
                       <td className="px-3 py-2 text-right"><ConfidenceBadge value={item.confidence} /></td>
                     </tr>); })}
                 </tbody>
@@ -1344,7 +1330,7 @@ function ReviewPageContent() {
             </Link>
             <h2 className="text-base font-bold text-gray-900">Documents</h2>
             <p className="text-[10px] text-gray-500 mt-0.5">
-              {serverTotal ?? documents.length} total &middot; {serverStats?.review ?? statusCounts.review ?? 0} need review
+              {serverStats?.total ?? matchCount} total &middot; {serverStats?.review ?? 0} need review
             </p>
             <div className="relative mt-2">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
@@ -1358,23 +1344,12 @@ function ReviewPageContent() {
             </div>
             <div className="mt-2 flex gap-1 overflow-x-auto">
               {filterTabs.map((tab) => {
-                const count =
-                  tab.key === "all"
-                    ? (serverTotal ?? documents.length)
-                    : tab.key === "review"
-                    ? (serverStats?.review ?? statusCounts.review ?? 0)
-                    : tab.key === "approved"
-                    ? (serverStats?.approved ?? statusCounts.approved ?? 0)
-                    : tab.key === "processing"
-                    ? (serverStats?.processing ?? statusCounts.processing ?? 0)
-                    : tab.key === "errors"
-                    ? (serverStats?.errors ?? statusCounts.errors ?? 0)
-                    : (statusCounts[tab.key] ?? 0);
+                const count = serverStats?.[(tab.key === "all" ? "total" : tab.key) as keyof typeof serverStats] ?? 0;
 
                 return (
                   <button
                     key={tab.key}
-                    onClick={() => setStatusFilter(tab.key)}
+                    onClick={() => { setStatusFilter(tab.key); setPages(1); }}
                     className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium transition ${
                       statusFilter === tab.key
                         ? "bg-indigo-600 text-white"
@@ -1389,7 +1364,7 @@ function ReviewPageContent() {
             </div>
           </div>
           <div className="flex-1 overflow-y-auto">
-            {filteredDocs.length === 0 ? (<div className="p-6 text-center text-xs text-gray-400"><Filter className="mx-auto h-6 w-6 mb-2" />No documents match</div>) : filteredDocs.map((doc) => (
+            {documents.length === 0 ? (<div className="p-6 text-center text-xs text-gray-400"><Filter className="mx-auto h-6 w-6 mb-2" />No documents match</div>) : documents.map((doc) => (
               <button key={doc.id} onClick={() => selectDocument(doc.id)} className={`w-full border-b border-gray-100 p-3 text-left transition hover:bg-gray-50 ${selectedDocId === doc.id ? "bg-indigo-50 border-l-4 border-l-indigo-600" : ""}`}>
                 <div className="flex items-start justify-between gap-2"><div className="flex-1 min-w-0"><p className="truncate text-xs font-medium text-gray-900">{doc.fileName}</p><p className="mt-0.5 text-[10px] text-gray-500">{doc.docType || "Unknown"} &middot; {(doc.fileSize / 1024).toFixed(0)} KB</p></div><ChevronRight className={`h-3.5 w-3.5 flex-shrink-0 text-gray-400 transition ${selectedDocId === doc.id ? "text-indigo-600" : ""}`} /></div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -1404,6 +1379,12 @@ function ReviewPageContent() {
                   {doc.overallConfidence > 0 && <ConfidenceBadge value={doc.overallConfidence} />}
                 </div>
               </button>))}
+            {matchCount > documents.length && documents.length >= MAX_LISTED && (<p className="p-3 text-center text-xs text-gray-500">Showing the newest {MAX_LISTED}. Search to find older documents.</p>)}
+            {matchCount > documents.length && documents.length < MAX_LISTED && (
+              <button type="button" onClick={() => setPages((p) => p + 1)} className="w-full p-3 text-center text-xs font-medium text-indigo-600 hover:bg-gray-50">
+                Show more ({documents.length} of {matchCount})
+              </button>
+            )}
           </div>
           <div className="border-t border-gray-200 p-2.5"><a href="/dashboard/upload" className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white hover:bg-indigo-700 transition"><Upload className="h-3.5 w-3.5" /> Upload New</a></div>
         </aside>

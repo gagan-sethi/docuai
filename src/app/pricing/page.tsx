@@ -9,12 +9,12 @@ import Footer from "@/components/Footer";
 import Pricing from "@/components/Pricing";
 import PlanComparison from "@/components/PlanComparison";
 import { PRIMARY_CTA_LABEL, TRIAL_STRIP } from "@/lib/siteConfig";
-import { getAuthToken } from "@/lib/api";
+import { isSignedIn } from "@/lib/api";
 
 export default function PricingPage() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   useEffect(() => {
-    setIsLoggedIn(Boolean(getAuthToken()));
+    setIsLoggedIn(isSignedIn());
   }, []);
 
   return (

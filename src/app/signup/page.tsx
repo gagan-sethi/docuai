@@ -31,7 +31,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import AuthLayout from "@/components/auth/AuthLayout";
 import BrandLogo from "@/components/BrandLogo";
-import { apiFetch, apiUrl, setAuthToken } from "@/lib/api";
+import { apiFetch, apiUrl, establishSession } from "@/lib/api";
 import { loadPublicPlans, type DisplayPlan } from "@/lib/plans";
 import { PHONE_PLACEHOLDER, SIGNUP_SUBHEADING, WHATSAPP_LIVE, whatsAppDisplayNumber } from "@/lib/siteConfig";
 
@@ -362,8 +362,7 @@ function SignupPageContent() {
         return;
       }
 
-      // Cookie-independent fallback for browsers blocking third-party cookies
-      setAuthToken(data.token);
+      await establishSession(data.token);
 
       setIsLoading(false);
       setOtpCountdown(30);

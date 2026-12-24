@@ -36,26 +36,40 @@ const cookies = [
     category: "Strictly necessary",
   },
   {
-    name: "token",
-    type: "Cookie (httpOnly, Secure, SameSite=None) / Tab session",
+    name: "docuai_session_token",
+    type: "Browser session storage",
     purpose:
-      "Encrypted authentication credential used to authenticate requests securely without exposing raw session secrets to persistent browser storage.",
-    duration: "Active session or until sign out.",
+      "Keeps you signed in for this tab, only if your browser blocks the sign-in cookie above.",
+    duration: "Until you close the tab or sign out.",
     category: "Strictly necessary",
+  },
+  {
+    name: "invonix.signedIn",
+    type: "Browser local storage",
+    purpose:
+      "Remembers that you signed in on this browser, so public pages can show the right buttons. It holds no credential.",
+    duration: "Until you sign out.",
+    category: "Functional",
+  },
+  {
+    name: "checkoutAmount, checkoutError",
+    type: "Browser session storage",
+    purpose: "Carries the payment amount or error message to the page shown after checkout.",
+    duration: "Until you close the tab.",
+    category: "Strictly necessary",
+  },
+  {
+    name: "whatsapp.autoMerge",
+    type: "Browser local storage",
+    purpose: "Remembers whether you turned on automatic merging of WhatsApp documents.",
+    duration: "Until you clear site data.",
+    category: "Functional",
   },
   {
     name: "docuai.financialPeriod.v2, docuai.financialPeriod.custom",
     type: "Browser local storage",
     purpose:
       "Remembers the date period you last chose on the Financial dashboard so you do not reselect it each visit.",
-    duration: "Until you clear site data.",
-    category: "Functional",
-  },
-  {
-    name: "docuai.uploadBatches",
-    type: "Browser local storage",
-    purpose:
-      "Keeps the labels of your recent upload batches so they stay readable in the documents list.",
     duration: "Until you clear site data.",
     category: "Functional",
   },

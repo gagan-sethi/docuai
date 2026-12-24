@@ -37,9 +37,7 @@ import { handleUnauthorized } from "@/lib/api";
 import { formatPlanName } from "@/lib/plans";
 import {
   batchSummaryLine,
-  completeUploadBatch,
   createUploadBatchFromApi,
-  recordBatchDocument,
   type UploadBatchRecord,
 } from "@/lib/batches";
 
@@ -293,11 +291,6 @@ async function processFile(
     }
 
     const documentIds = uploadedDocs.map((doc) => doc.documentId);
-    if (batch) {
-      uploadedDocs.forEach((doc) => {
-        recordBatchDocument(batch.id, doc.documentId, doc.fileName || file.name);
-      });
-    }
     onUpdate({
       documentId: documentIds[0],
       documentIds,
@@ -651,7 +644,6 @@ export default function UploadPage() {
                 batchFiles.length > 0 &&
                 batchFiles.every((f) => f.status === "done" || f.status === "error");
               if (batchSettled) {
-                completeUploadBatch(batch.id);
                 setLastBatch((current) =>
                   current?.id === batch.id
                     ? (() => {

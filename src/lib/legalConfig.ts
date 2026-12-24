@@ -46,6 +46,9 @@ export const STORAGE_REGION = env(
   "AWS eu-central-1 (Frankfurt, Germany)",
 );
 
+const API_HOST_NAME = env("NEXT_PUBLIC_API_HOST_NAME", "");
+const API_HOST_LOCATION = env("NEXT_PUBLIC_API_HOST_LOCATION", "");
+
 export interface SubProcessor {
   name: string;
   purpose: string;
@@ -91,6 +94,21 @@ export const SUB_PROCESSORS: SubProcessor[] = [
     location: "As configured for your workspace region",
     dataShared: "Name, email address and the content of the notification",
   },
+  /*
+   * S-03 (Dec 2026 audit): the API runs on the development company's server
+   * until it moves to Invonix's own hosting, and must be listed until then.
+   * Shown once both facts are set; remove them after the move.
+   */
+  ...(API_HOST_NAME && API_HOST_LOCATION
+    ? [
+        {
+          name: API_HOST_NAME,
+          purpose: "Hosting of the application server (API)",
+          location: API_HOST_LOCATION,
+          dataShared: "Account details, uploaded documents and extracted data, while they are processed",
+        },
+      ]
+    : []),
 ];
 
 /** How long we keep each class of data. */

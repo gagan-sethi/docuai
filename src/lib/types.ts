@@ -114,10 +114,13 @@ export interface LineItem {
   id: string;
   code: string;
   description: string;
-  qty: number;
+  /** null when the document gives no quantity. */
+  qty: number | null;
   unitPrice: string;
   total: string;
   confidence: number;
+  /** Further price columns, by their heading. */
+  otherPrices?: { label: string; value: string }[];
 }
 
 export interface ProcessedDocument {

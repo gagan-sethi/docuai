@@ -21,7 +21,7 @@ import {
   type DisplayPlan,
 } from "@/lib/plans";
 import { TRIAL_ENABLED, TRIAL_DAYS } from "@/lib/siteConfig";
-import { apiFetch, apiUrl, getAuthToken } from "@/lib/api";
+import { apiFetch, apiUrl, isSignedIn } from "@/lib/api";
 import { toast } from "react-toastify";
 
 function PricingHeader({ loading }: { loading?: boolean }) {
@@ -218,10 +218,10 @@ export default function Pricing() {
   const [ownerName, setOwnerName] = useState<string | null>(null);
 
   useEffect(() => {
-    const token = getAuthToken();
-    setIsLoggedIn(Boolean(token));
+    const signedIn = isSignedIn();
+    setIsLoggedIn(signedIn);
 
-    if (token) {
+    if (signedIn) {
       apiFetch(apiUrl("/api/plan"), { credentials: "include" })
         .then(async (res) => (res.ok ? res.json() : null))
         .then((data) => {
