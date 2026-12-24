@@ -8,6 +8,7 @@ import {
   buildCategoryBuckets,
   buildMonthlyBuckets,
   deriveFinancialSummary,
+  detectDocumentCurrencyExplicit,
   formatMoney,
   getCategoryMeta,
   getCurrencyExcelFormat,
@@ -19,9 +20,20 @@ import type { ProcessedDocument } from "./types";
 
 // ─── CSV helpers ────────────────────────────────────────────────
 
+function isNumeric(val: unknown): boolean {
+  if (typeof val === "number") return !Number.isNaN(val);
+  if (typeof val !== "string") return false;
+  const trimmed = val.trim();
+  if (trimmed === "") return false;
+  return /^-?\d+(\.\d+)?$/.test(trimmed);
+}
+
 function csvEscape(v: unknown): string {
-  const s = v == null ? "" : String(v);
-  if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  if (v == null) return "";
+  if (typeof v === "number") return String(v);
+  if (isNumeric(v)) return String(v);
+  const s = String(v);
+  if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
 }
 
@@ -117,18 +129,30 @@ export function buildPnlCsv(docs: ProcessedDocument[]): string {
   rows.push(["Currency", totals.currency]);
   rows.push([]);
 
-  rows.push(["Month", "Revenue", "Expenses", "Net Profit"]);
+  rows.push(["Month", "Revenue", "COGS", "Gross Profit", "Operating Expenses", "Total Expenses", "Net Profit"]);
   for (const m of monthly) {
+    const cogs = m.cogsAmount ?? 0;
+    const grossProfit = m.grossProfit ?? (m.salesAmount - cogs);
+    const opExp = m.operatingExpenses ?? (m.expenseAmount - cogs);
     rows.push([
       m.monthLabel,
       m.salesAmount.toFixed(2),
+      cogs.toFixed(2),
+      grossProfit.toFixed(2),
+      opExp.toFixed(2),
       m.expenseAmount.toFixed(2),
       m.netProfit.toFixed(2),
     ]);
   }
+  const totalCogs = totals.cogs ?? 0;
+  const totalGrossProfit = totals.grossProfit ?? (totals.revenue - totalCogs);
+  const totalOpExp = totals.operatingExpenses ?? (totals.expenses - totalCogs);
   rows.push([
     "TOTAL",
     totals.revenue.toFixed(2),
+    totalCogs.toFixed(2),
+    totalGrossProfit.toFixed(2),
+    totalOpExp.toFixed(2),
     totals.expenses.toFixed(2),
     totals.netProfit.toFixed(2),
   ]);
@@ -287,18 +311,20 @@ export async function downloadPnlXlsx(docs: ProcessedDocument[]) {
 
   const s = wb.addWorksheet("Profit & Loss");
   s.columns = [
-    { header: "", width: 22 },
-    { header: "", width: 24 },
-    { header: "", width: 16 },
-    { header: "", width: 16 },
-    { header: "", width: 16 },
+    { header: "", width: 20 },
+    { header: "", width: 18 },
+    { header: "", width: 18 },
+    { header: "", width: 18 },
+    { header: "", width: 18 },
+    { header: "", width: 18 },
+    { header: "", width: 18 },
   ];
   s.addRow(["PROFIT & LOSS STATEMENT"]).font = { bold: true, size: 14 };
-  s.mergeCells("A1:E1");
+  s.mergeCells("A1:G1");
   s.addRow(["Currency", totals.currency]);
   s.addRow([]);
 
-  const h = s.addRow(["Month", "Revenue", "Expenses", "Net Profit"]);
+  const h = s.addRow(["Month", "Revenue", "COGS", "Gross Profit", "Operating Expenses", "Total Expenses", "Net Profit"]);
   h.eachCell((c) => {
     c.font = { bold: true, color: { argb: "FFFFFFFF" } };
     c.fill = {
@@ -308,9 +334,15 @@ export async function downloadPnlXlsx(docs: ProcessedDocument[]) {
     };
   });
   for (const m of monthly) {
-    s.addRow([m.monthLabel, m.salesAmount, m.expenseAmount, m.netProfit]);
+    const cogs = m.cogsAmount ?? 0;
+    const grossProfit = m.grossProfit ?? (m.salesAmount - cogs);
+    const opExp = m.operatingExpenses ?? (m.expenseAmount - cogs);
+    s.addRow([m.monthLabel, m.salesAmount, cogs, grossProfit, opExp, m.expenseAmount, m.netProfit]);
   }
-  const tr = s.addRow(["TOTAL", totals.revenue, totals.expenses, totals.netProfit]);
+  const totalCogs = totals.cogs ?? 0;
+  const totalGrossProfit = totals.grossProfit ?? (totals.revenue - totalCogs);
+  const totalOpExp = totals.operatingExpenses ?? (totals.expenses - totalCogs);
+  const tr = s.addRow(["TOTAL", totals.revenue, totalCogs, totalGrossProfit, totalOpExp, totals.expenses, totals.netProfit]);
   tr.font = { bold: true };
   s.addRow([]);
 
@@ -324,7 +356,7 @@ export async function downloadPnlXlsx(docs: ProcessedDocument[]) {
     s.addRow([c.groupLabel, c.label, c.amount, c.vat, c.count]);
   }
 
-  ["B", "C", "D"].forEach((col) => {
+  ["B", "C", "D", "E", "F", "G"].forEach((col) => {
     s.getColumn(col).numFmt = currencyFormat;
   });
 
@@ -444,13 +476,34 @@ function buildDocumentExportRows(docs: ProcessedDocument[]): Array<Array<unknown
   ];
 
   for (const doc of docs) {
+    const isFailed = doc.status === "error" || (doc as any).status === "failed";
+    const hasExtraction = Boolean(
+      doc.financial != null ||
+      (doc.fields && doc.fields.length > 0)
+    );
     const fin = deriveFinancialSummary(doc);
     const code = resolveDocTypeCode(doc);
     const categoryMeta = doc.expenseCategory ? getCategoryMeta(doc.expenseCategory) : null;
+    const explicitCurrency = detectDocumentCurrencyExplicit(doc);
+
+    // O-03: Document Date must NOT fall back to createdAt/upload date if unextracted
+    const documentDate = fin.invoiceDate ? fin.invoiceDate.slice(0, 10) : "";
+
+    // O-03: Preserve detected raw currency, or omit on failed/unextracted documents rather than assuming AED
+    const currencyDisplay = explicitCurrency || (isFailed || !hasExtraction ? "" : fin.currency);
+
+    // O-03: Omit amounts on failed/unextracted documents rather than emitting 0 / 0.00
+    const hasAmounts = !isFailed && hasExtraction && (
+      fin.grandTotal !== 0 || fin.subtotal !== 0 || fin.vatAmount !== 0 || doc.financial != null
+    );
+    const subtotalDisplay = hasAmounts ? Number(fin.subtotal || 0) : "";
+    const vatDisplay = hasAmounts ? Number(fin.vatAmount || 0) : "";
+    const totalDisplay = hasAmounts ? Number(fin.grandTotal || 0) : "";
+
     rows.push([
       getDocumentBatchLabel(doc),
       (doc.batchUploadedAt || doc.createdAt || "").slice(0, 10),
-      (fin.invoiceDate || doc.createdAt || "").slice(0, 10),
+      documentDate,
       getCompanyName(doc),
       getCreatedBy(doc),
       getDocTypeMeta(code).label,
@@ -459,10 +512,10 @@ function buildDocumentExportRows(docs: ProcessedDocument[]): Array<Array<unknown
       categoryMeta?.label || "",
       fin.counterparty || "",
       fin.invoiceNumber || "",
-      fin.currency,
-      Number(fin.subtotal || 0),
-      Number(fin.vatAmount || 0),
-      Number(fin.grandTotal || 0),
+      currencyDisplay,
+      subtotalDisplay,
+      vatDisplay,
+      totalDisplay,
       doc.fileName,
     ]);
   }
@@ -516,7 +569,10 @@ export async function downloadDocumentsXlsx(
     const added = s.addRow(row);
     const currency = String(row[11] || "AED");
     [13, 14, 15].forEach((cellNumber) => {
-      added.getCell(cellNumber).numFmt = getCurrencyExcelFormat(currency);
+      const cell = added.getCell(cellNumber);
+      if (typeof cell.value === "number") {
+        cell.numFmt = getCurrencyExcelFormat(currency);
+      }
     });
   });
   s.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
@@ -552,9 +608,23 @@ export function printDocumentsPdf(
 
   const rows = docs
     .map((doc) => {
+      const isFailed = doc.status === "error" || (doc as any).status === "failed";
+      const hasExtraction = Boolean(
+        doc.financial != null ||
+        (doc.fields && doc.fields.length > 0)
+      );
       const fin = deriveFinancialSummary(doc);
       const code = resolveDocTypeCode(doc);
       const categoryMeta = doc.expenseCategory ? getCategoryMeta(doc.expenseCategory) : null;
+      const explicitCurrency = detectDocumentCurrencyExplicit(doc);
+      const currencyDisplay = explicitCurrency || (isFailed || !hasExtraction ? "" : fin.currency);
+      const hasAmounts = !isFailed && hasExtraction && (
+        fin.grandTotal !== 0 || fin.subtotal !== 0 || fin.vatAmount !== 0 || doc.financial != null
+      );
+      const amountDisplay = isFailed || !hasAmounts
+        ? "—"
+        : formatMoney(fin.grandTotal || 0, currencyDisplay || "AED");
+
       return `<tr>
         <td>${escapeHtml(getDocumentBatchLabel(doc))}</td>
         <td>${escapeHtml((doc.batchUploadedAt || doc.createdAt || "").slice(0, 10))}</td>
@@ -563,7 +633,7 @@ export function printDocumentsPdf(
         <td>${escapeHtml(categoryMeta?.label || "")}</td>
         <td>${escapeHtml(fin.counterparty || "")}</td>
         <td>${escapeHtml(fin.invoiceNumber || "")}</td>
-        <td class="num">${escapeHtml(formatMoney(fin.grandTotal || 0, fin.currency))}</td>
+        <td class="num">${escapeHtml(amountDisplay)}</td>
         <td>${escapeHtml(doc.status)}</td>
         <td>${escapeHtml(doc.fileName)}</td>
       </tr>`;

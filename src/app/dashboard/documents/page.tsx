@@ -40,7 +40,8 @@ import { toast } from "react-toastify";
 import Sidebar from "@/components/dashboard/Sidebar";
 import TopBar from "@/components/dashboard/TopBar";
 import MergeBar from "@/components/dashboard/MergeBar";
-import { apiFetch, apiUrl, downloadApiFile, handleUnauthorized } from "@/lib/api";
+import { apiFetch, apiUrl, downloadApiFile, handleUnauthorized, openApiFile } from "@/lib/api";
+import { useAuthenticatedPreviewUrl } from "@/lib/useAuthenticatedPreview";
 import type { ProcessedDocument, DocumentStatus, DocType, ExpenseCategory } from "@/lib/types";
 import { AiProcessingIndicators, ClassificationConfidenceBadge, DocTypeBadge, DocTypeDropdown } from "@/components/dashboard/DocTypeBadge";
 import { deriveFinancialSummary, formatMoney, getClassificationConfidence, resolveDocTypeCode, getDocTypeMeta, getCategoryMeta } from "@/lib/finance";
@@ -100,22 +101,39 @@ function DocumentPreviewFrame({
   doc: ProcessedDocument;
   compact?: boolean;
 }) {
-  const previewUrl = apiUrl(`/api/documents/${doc.id}/preview`);
   const isImage = doc.fileType?.startsWith("image/");
   const isPdf = doc.fileType === "application/pdf" || doc.fileName.toLowerCase().endsWith(".pdf");
+  const { previewUrl, loading, error } = useAuthenticatedPreviewUrl(doc.id, isPdf || isImage);
 
-  if (isPdf) {
+  if ((isPdf || isImage) && loading) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-2 bg-slate-50 text-center text-slate-400">
+        <Loader2 className="h-5 w-5 animate-spin text-primary" />
+        {!compact && <p className="text-xs font-medium">Loading preview...</p>}
+      </div>
+    );
+  }
+
+  if ((isPdf || isImage) && (error || !previewUrl)) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-2 bg-slate-50 text-center text-slate-400">
+        <FileTypeIcon fileType={doc.fileType} large />
+        <p className="text-xs font-semibold">Preview unavailable</p>
+      </div>
+    );
+  }
+
+  if (isPdf && previewUrl) {
     return (
       <iframe
         src={`${previewUrl}#toolbar=0&navpanes=0`}
         title={`Preview: ${doc.fileName}`}
         className="h-full w-full border-0 bg-white"
-        loading="lazy"
       />
     );
   }
 
-  if (isImage) {
+  if (isImage && previewUrl) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-slate-100">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -123,7 +141,6 @@ function DocumentPreviewFrame({
           src={previewUrl}
           alt={`Preview: ${doc.fileName}`}
           className={`${compact ? "max-h-full max-w-full" : "max-h-full max-w-full rounded-lg shadow-sm"} object-contain`}
-          loading="lazy"
           draggable={false}
         />
       </div>
@@ -1858,7 +1875,15 @@ function ListRow({
         )}
       </td>
       <td className="px-4 py-3.5">
-        <StatusBadge status={doc.status} />
+        <div className="flex flex-col gap-1 items-start">
+          <StatusBadge status={doc.status} />
+          {doc.duplicateOf && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+              <AlertTriangle className="h-2.5 w-2.5" />
+              Duplicate
+            </span>
+          )}
+        </div>
       </td>
       <td className="px-4 py-3.5">
         <AiProcessingIndicators doc={doc} />
@@ -2007,7 +2032,15 @@ function GridCard({
       )}
       <AiProcessingIndicators doc={doc} className="mb-3" />
       <div className="flex items-center justify-between">
-        <StatusBadge status={doc.status} />
+        <div className="flex items-center gap-1.5">
+          <StatusBadge status={doc.status} />
+          {doc.duplicateOf && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+              <AlertTriangle className="h-2.5 w-2.5" />
+              Duplicate
+            </span>
+          )}
+        </div>
         {conf !== null && (
           <span className={`text-xs font-bold ${conf >= 90 ? "text-green-600" : conf >= 70 ? "text-amber-600" : "text-red-600"}`}>
             {conf}%
@@ -2054,7 +2087,14 @@ function DocDetailDrawer({ doc, onClose, onDelete }: { doc: ProcessedDocument; o
   const extractionConf = doc.overallConfidence > 1 ? Math.round(doc.overallConfidence) : Math.round(doc.overallConfidence * 100);
   const financial = deriveFinancialSummary(doc);
   const amount = getDocumentAmount(doc);
-  const previewUrl = apiUrl(`/api/documents/${doc.id}/preview`);
+
+  const handleOpenPreview = async () => {
+    try {
+      await openApiFile(apiUrl(`/api/documents/${doc.id}/preview`));
+    } catch {
+      toast.error("Failed to open document preview");
+    }
+  };
 
   return (
     <>
@@ -2083,29 +2123,28 @@ function DocDetailDrawer({ doc, onClose, onDelete }: { doc: ProcessedDocument; o
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto bg-slate-50 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(380px,0.85fr)] lg:overflow-hidden">
-        <section className="border-b border-slate-200 p-4 lg:h-full lg:border-b-0 lg:border-r">
-          <div className="mb-3 flex items-center justify-between gap-3">
+      <div className="flex-1 min-h-0 overflow-y-auto bg-slate-50 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(380px,0.85fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+        <section className="flex flex-col min-h-0 border-b border-slate-200 p-4 lg:h-full lg:border-b-0 lg:border-r">
+          <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
             <div>
               <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Original Document</p>
               <p className="mt-0.5 truncate text-xs text-slate-400">{doc.fileType}</p>
             </div>
-            <a
-              href={previewUrl}
-              target="_blank"
-              rel="noreferrer"
+            <button
+              type="button"
+              onClick={() => void handleOpenPreview()}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
             >
               <ExternalLink className="h-3.5 w-3.5" />
               Open
-            </a>
+            </button>
           </div>
-          <div className="h-[52vh] min-h-[320px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:h-[calc(100vh-9.5rem)]">
+          <div className="h-[52vh] min-h-[320px] flex-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:h-auto lg:min-h-0">
             <DocumentPreviewFrame doc={doc} />
           </div>
         </section>
 
-        <section className="space-y-5 bg-white p-5 lg:h-full lg:overflow-y-auto">
+        <section className="space-y-5 bg-white p-5 lg:h-full lg:min-h-0 lg:overflow-y-auto">
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>

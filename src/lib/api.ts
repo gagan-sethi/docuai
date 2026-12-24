@@ -37,46 +37,109 @@ export function apiUrl(path: string): string {
 }
 
 /**
- * Bearer-token persistence.
+ * Bearer-token session management.
  *
- * The API authenticates with an httpOnly cookie set on the API's own domain
- * (SameSite=None). Because the app and the API live on different sites,
- * browsers that block third-party cookies (Safari ITP, Chrome Incognito,
- * privacy modes) silently drop that cookie and every request returns 401
- * even though the user just logged in. The login/signup responses already
- * include the same JWT in their JSON body, and the API accepts it via the
- * Authorization header — so we persist it and send it on every call as a
- * cookie-independent fallback.
+ * R3-25: Never persist raw session JWT in permanent localStorage.
+ * Tokens are kept in memory and tab-scoped sessionStorage (which terminates
+ * when the tab/window is closed). The server sets an HttpOnly cookie
+ * for secure credentialed calls across requests.
  */
-const AUTH_TOKEN_KEY = "docuai_auth_token";
+const AUTH_TOKEN_KEY = "docuai_auth_token"; // legacy key purged on load
+const AUTH_SESSION_KEY = "docuai_session_token";
+
+let inMemoryAuthToken: string | null = null;
 
 export function setAuthToken(token: string | undefined | null): void {
-  if (typeof window === "undefined" || !token) return;
+  inMemoryAuthToken = token || null;
+  if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(AUTH_TOKEN_KEY, token);
-  } catch { /* storage unavailable (private mode quota) — cookie auth still applies */ }
-}
-
-export function getAuthToken(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    // If an impersonate_token is in the URL, pick it up synchronously before any component fetch fires!
-    const params = new URLSearchParams(window.location.search);
-    const urlToken = params.get("impersonate_token");
-    if (urlToken) {
-      window.localStorage.setItem(AUTH_TOKEN_KEY, urlToken);
-      return urlToken;
+    // Purge legacy persistent localStorage token to prevent script exfiltration
+    window.localStorage.removeItem(AUTH_TOKEN_KEY);
+    if (token) {
+      window.sessionStorage.setItem(AUTH_SESSION_KEY, token);
+    } else {
+      window.sessionStorage.removeItem(AUTH_SESSION_KEY);
     }
-    return window.localStorage.getItem(AUTH_TOKEN_KEY);
   } catch {
-    return null;
+    /* storage unavailable in private mode quota — in-memory and cookie auth still applies */
   }
 }
 
+export function getAuthToken(): string | null {
+  if (typeof window === "undefined") return inMemoryAuthToken;
+  try {
+    // 1. If an impersonate_token is in the URL, pick it up synchronously
+    const params = new URLSearchParams(window.location.search);
+    const urlToken = params.get("impersonate_token");
+    if (urlToken) {
+      inMemoryAuthToken = urlToken;
+      try {
+        window.sessionStorage.setItem(AUTH_SESSION_KEY, urlToken);
+        window.localStorage.removeItem(AUTH_TOKEN_KEY);
+      } catch {}
+      return urlToken;
+    }
+
+    // 2. Return in-memory token if active
+    if (inMemoryAuthToken) return inMemoryAuthToken;
+
+    // 3. Fallback to tab-scoped sessionStorage
+    const sessionToken = window.sessionStorage.getItem(AUTH_SESSION_KEY);
+    if (sessionToken) {
+      inMemoryAuthToken = sessionToken;
+      return sessionToken;
+    }
+
+    // 4. Ensure legacy plain localStorage key is purged
+    if (window.localStorage.getItem(AUTH_TOKEN_KEY)) {
+      window.localStorage.removeItem(AUTH_TOKEN_KEY);
+    }
+    return null;
+  } catch {
+    return inMemoryAuthToken;
+  }
+}
+
+/**
+ * Extract authenticated user ID or identifier from JWT payload.
+ * Used for client-side storage isolation so User B never sees User A's data.
+ */
+export function getAuthenticatedUserId(): string | null {
+  const token = getAuthToken();
+  if (!token) return null;
+  try {
+    const parts = token.split(".");
+    if (parts.length >= 2) {
+      const payload = JSON.parse(atob(parts[1]));
+      return payload.userId || payload.id || payload.sub || payload.email || null;
+    }
+  } catch {
+    // ignore decoding errors
+  }
+  return null;
+}
+
 export function clearAuthToken(): void {
+  inMemoryAuthToken = null;
   if (typeof window === "undefined") return;
   try {
+    window.sessionStorage.removeItem(AUTH_SESSION_KEY);
     window.localStorage.removeItem(AUTH_TOKEN_KEY);
+    document.cookie = "docuai_token=; path=/; max-age=0; SameSite=Lax";
+    // Purge any upload batch keys and cached items so they do not leak across users
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (
+        key &&
+        (key.startsWith("docuai.uploadBatches") ||
+          key.startsWith("docuai_") ||
+          key === "docuai.uploadBatches")
+      ) {
+        keysToRemove.push(key);
+      }
+    }
+    keysToRemove.forEach((k) => window.localStorage.removeItem(k));
   } catch { /* ignore */ }
 }
 
@@ -121,6 +184,50 @@ export async function downloadApiFile(url: string, fallbackName = "download"): P
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(objectUrl);
+}
+
+/**
+ * Fetch an authenticated binary resource (PDF, image) as a same-origin Blob URL.
+ * Used for inline previews and new-tab opening when cookies are cross-origin.
+ */
+export async function fetchApiBlobUrl(url: string, signal?: AbortSignal): Promise<string> {
+  const res = await apiFetch(url, { signal });
+  if (await handleUnauthorized(res)) {
+    throw new Error("Unauthorized");
+  }
+  if (!res.ok) {
+    throw new Error(`Preview failed (${res.status})`);
+  }
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
+
+/**
+ * Open an authenticated document preview in a new browser tab.
+ * Opens the tab synchronously on click so popup blockers do not intercept it,
+ * then navigates to the authenticated Blob URL.
+ */
+export async function openApiFile(url: string): Promise<void> {
+  const popup = typeof window !== "undefined" ? window.open("", "_blank") : null;
+  if (popup) {
+    popup.opener = null;
+  }
+  try {
+    const objectUrl = await fetchApiBlobUrl(url);
+    if (popup && !popup.closed) {
+      popup.location.href = objectUrl;
+    } else if (typeof window !== "undefined") {
+      window.open(objectUrl, "_blank", "noopener,noreferrer");
+    }
+    if (typeof window !== "undefined") {
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    }
+  } catch (err) {
+    if (popup && !popup.closed) {
+      popup.close();
+    }
+    throw err;
+  }
 }
 
 export const handleUnauthorized = async (res: Response) => {

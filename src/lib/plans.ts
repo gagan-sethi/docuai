@@ -9,7 +9,8 @@
  * review). Both surfaces now derive from this module, so they cannot drift.
  */
 
-import { API_BASE_URL, apiFetch, apiUrl } from "./api";
+import { API_BASE_URL, apiFetch, apiUrl, getAuthToken } from "./api";
+import { WHATSAPP_LIVE } from "./siteConfig";
 
 export type CampaignDiscount = {
   type?: "fixed" | "percentage" | "percent";
@@ -100,7 +101,7 @@ export const fallbackPlans: PlanOption[] = [
     documentsPerMonth: 100,
     usersLimit: 5,
     companyLimit: 1,
-    storageLimitBytes: 25 * 1024 * 1024 * 1024,
+    storageLimitBytes: 26306674688,
     features: [
       "AI document extraction",
       "Expense tracking",
@@ -244,7 +245,8 @@ export function getAllFeatures(plan: PlanOption): string[] {
   const cleaned = rawFeatures
     .map((feature) => cleanFeature(String(feature)))
     .filter(Boolean)
-    .filter((feature) => !quotaFeaturePattern.test(feature));
+    .filter((feature) => !quotaFeaturePattern.test(feature))
+    .filter((feature) => WHATSAPP_LIVE || !/\bwhatsapp\b/i.test(feature));
 
   return Array.from(new Set(cleaned));
 }
@@ -380,13 +382,24 @@ export function sortPlans(plans: DisplayPlan[]): DisplayPlan[] {
 }
 
 /**
- * B-02: a plan button must carry the chosen plan through signup, otherwise
- * every "Choose Plan" landed the visitor on the Free plan.
+ * B-02 / N-04 / R3-23: a plan button must carry the chosen plan through signup for visitors.
+ * For ALREADY SIGNED-IN users, it redirects to the billing section (/dashboard/billing).
+ * If the user is the workspace owner, Billing opens Manage Plan with the selected plan;
+ * if the user is an invited team member, Billing informs them that billing is managed by the owner.
  */
-export function planSignupHref(plan: DisplayPlan): string {
+export function planSignupHref(plan: DisplayPlan, isAuthenticated?: boolean): string {
   if (plan.isEnterprise) return "/contact";
-  if (!plan.planId) return "/signup";
-  return `/signup?plan=${encodeURIComponent(plan.planId)}`;
+  const authed =
+    typeof isAuthenticated === "boolean"
+      ? isAuthenticated
+      : typeof window !== "undefined" && Boolean(getAuthToken());
+
+  if (!plan.planId) {
+    return authed ? "/dashboard/billing?managePlan=true" : "/signup";
+  }
+  return authed
+    ? `/dashboard/billing?managePlan=true&planId=${encodeURIComponent(plan.planId)}`
+    : `/signup?plan=${encodeURIComponent(plan.planId)}`;
 }
 
 export type PlansResult = {

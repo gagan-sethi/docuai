@@ -1,11 +1,24 @@
+import {
+  filterDocumentsByCurrency,
+  resolveDocTypeCode,
+  isFinanciallyCounted,
+} from "./finance";
 import { apiFetch, apiUrl, handleUnauthorized } from "./api";
 import type { ProcessedDocument } from "./types";
 import type { CategoryBucket, FinancialTotals, MonthlyBucket, SupportedCurrency } from "./finance";
 import { formatShortMonthUtc } from "./dates";
+// import {
+//   filterDocumentsByCurrency,
+//   resolveDocTypeCode,
+//   isFinanciallyCounted,
+// } from "./finance";
 
 type BackendTotals = {
   currency: SupportedCurrency;
   revenue: number;
+  cogs?: number;
+  grossProfit?: number;
+  operatingExpenses?: number;
   expenses: number;
   netProfit: number;
   grossRevenue: number;
@@ -17,6 +30,18 @@ type BackendTotals = {
 };
 
 type BackendMonth = BackendTotals & { month: string };
+
+export type ExcludedDocument = {
+  id: string;
+  documentId: string;
+  fileName: string;
+  docTypeCode: string;
+  docType: string;
+  currency: string;
+  total: number;
+  reason: string;
+  createdAt: string;
+};
 
 export type FinancialReport = {
   definition: {
@@ -39,6 +64,8 @@ export type FinancialReport = {
     percentage: number;
   }>;
   documents: ProcessedDocument[];
+  excludedDocuments?: ExcludedDocument[];
+  excludedCount?: number;
 };
 
 export async function fetchFinancialReport(params: URLSearchParams = new URLSearchParams()) {
@@ -48,33 +75,71 @@ export async function fetchFinancialReport(params: URLSearchParams = new URLSear
   return (await res.json()) as FinancialReport;
 }
 
+
 export function selectFinancialReport(report: FinancialReport | null, currency: SupportedCurrency) {
   const totalsRow = report?.totalsByCurrency.find((row) => row.currency === currency);
+  const revenue = totalsRow?.revenue ?? 0;
+  const expenses = totalsRow?.expenses ?? 0;
+  const cogs = totalsRow?.cogs ?? 0;
+  const grossProfit = totalsRow?.grossProfit ?? (revenue - cogs);
+  const operatingExpenses = totalsRow?.operatingExpenses ?? (expenses - cogs);
+
+  // R3-10: counts from documents 
+  const currencyDocs = filterDocumentsByCurrency(report?.documents ?? [], currency);
+  let salesCount = 0;
+  let expenseCount = 0;
+  let receiptCount = 0;
+  let poCount = 0;
+  for (const doc of currencyDocs) {
+  const code = resolveDocTypeCode(doc);
+
+  if (code === "purchase_order") {
+    poCount += 1;
+    continue;
+  }
+
+  // R3-10: report.documents already approved+reconciled (status often omitted)
+  if (code === "sales_invoice") salesCount += 1;
+  else if (code === "expense_invoice") expenseCount += 1;
+  else if (code === "receipt") receiptCount += 1;
+}
+
   const totals: FinancialTotals = {
     currency,
-    revenue: totalsRow?.revenue ?? 0,
-    expenses: totalsRow?.expenses ?? 0,
-    netProfit: totalsRow?.netProfit ?? 0,
+    revenue,
+    cogs,
+    grossProfit,
+    operatingExpenses,
+    expenses,
+    netProfit: totalsRow?.netProfit ?? (revenue - expenses),
     vatCollected: totalsRow?.vatCollected ?? 0,
     vatPaid: totalsRow?.vatPaid ?? 0,
     vatPayable: totalsRow?.vatPayable ?? 0,
-    salesCount: 0,
-    expenseCount: 0,
-    receiptCount: 0,
-    poCount: 0,
+    salesCount,
+    expenseCount,
+    receiptCount,
+    poCount,
   };
   const monthly: MonthlyBucket[] = (report?.monthly ?? [])
     .filter((row) => row.currency === currency)
-    .map((row) => ({
-      month: row.month,
-      monthLabel: formatShortMonthUtc(`${row.month}-01T00:00:00Z`),
-      salesAmount: row.revenue,
-      salesVat: row.vatCollected,
-      expenseAmount: row.expenses,
-      expenseVat: row.vatPaid,
-      netVat: row.vatPayable,
-      netProfit: row.netProfit,
-    }));
+    .map((row) => {
+      const rowRev = row.revenue;
+      const rowExp = row.expenses;
+      const rowCogs = row.cogs ?? 0;
+      return {
+        month: row.month,
+        monthLabel: formatShortMonthUtc(`${row.month}-01T00:00:00Z`),
+        salesAmount: rowRev,
+        salesVat: row.vatCollected,
+        cogsAmount: rowCogs,
+        grossProfit: row.grossProfit ?? (rowRev - rowCogs),
+        operatingExpenses: row.operatingExpenses ?? (rowExp - rowCogs),
+        expenseAmount: rowExp,
+        expenseVat: row.vatPaid,
+        netVat: row.vatPayable,
+        netProfit: row.netProfit,
+      };
+    });
   const categories: CategoryBucket[] = (report?.categories ?? [])
     .filter((row) => row.currency === currency)
     .map((row) => ({

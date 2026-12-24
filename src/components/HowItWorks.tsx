@@ -9,6 +9,7 @@ import {
   FileDown,
   ArrowRight,
 } from "lucide-react";
+import { WHATSAPP_LIVE } from "@/lib/siteConfig";
 
 const steps = [
   {
@@ -18,7 +19,7 @@ const steps = [
     description:
       "Upload invoices, receipts, purchase orders, delivery notes, and financial documents.",
     color: "#1457c9",
-    detail: "PDF, JPG, PNG, WhatsApp",
+    detail: WHATSAPP_LIVE ? "PDF, JPG, PNG, WhatsApp" : "PDF, JPG, PNG",
   },
   {
     icon: ScanSearch,
@@ -76,8 +77,8 @@ export default function HowItWorks() {
             How It Works
           </span>
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white">
-            From Document to Financial Insights{" "}
-            <span className="text-secondary">in Seconds</span>
+            Automated Document Processing &amp;{" "}
+            <span className="text-secondary">Financial Insights</span>
           </h2>
           <p className="mt-5 text-lg text-slate-400 leading-relaxed">
             A clear approval workflow for turning financial documents into
