@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
+import { BLOG_LIVE } from "@/lib/siteConfig";
 
-export const metadata: Metadata = {
+// N-20: while the blog is switched off its routes 404, and the tab must say
+// so rather than "Blog – Invonix".
+const NOT_FOUND_METADATA: Metadata = { title: "Page not found – Invonix", robots: { index: false } };
+
+const BLOG_METADATA: Metadata = {
   title: "Blog – Invonix | Finance Automation Insights",
   description: "Expert guides on AI-powered finance automation, invoice processing, VAT compliance, and accounting efficiency. Tips and product updates from the Invonix team.",
   keywords: ["finance automation", "invoicing", "VAT compliance", "accounting", "AI", "expense tracking"],
@@ -44,11 +49,13 @@ export const metadata: Metadata = {
   },
 };
 
+export const metadata: Metadata = BLOG_LIVE ? BLOG_METADATA : NOT_FOUND_METADATA;
+
 export default function BlogLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
       {/* JSON-LD Schema for Blog */}
-      <script
+      {BLOG_LIVE && <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: JSON.stringify({
@@ -72,7 +79,7 @@ export default function BlogLayout({ children }: { children: React.ReactNode }) 
             },
           }),
         }}
-      />
+      />}
       {children}
     </>
   );

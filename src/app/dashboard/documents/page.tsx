@@ -64,6 +64,7 @@ import {
 } from "@/lib/periods";
 import type { DocumentExportFormat } from "@/lib/financeExport";
 import { exportDocuments } from "@/lib/financeExport";
+import { WHATSAPP_LIVE } from "@/lib/siteConfig";
 import { formatShortDate } from "@/lib/dates";
 
 // ─── Helpers ────────────────────────────────────────────────────
@@ -725,8 +726,13 @@ export default function DocumentsPage() {
     { label: "Total Documents", value: docs.length, color: "text-slate-700", bg: "bg-white" },
     { label: "Needs Review", value: docs.filter((d) => d.status === "review").length, color: "text-amber-600", bg: "bg-amber-50" },
     { label: "Approved", value: docs.filter((d) => d.status === "approved").length, color: "text-green-600", bg: "bg-green-50" },
-    { label: "Via WhatsApp", value: docs.filter((d) => d.source === "whatsapp").length, color: "text-green-700", bg: "bg-green-50" },
+    // R3-13: failures were counted on the dashboard but had no card here.
+    { label: "Failed", value: docs.filter((d) => d.status === "error").length, color: "text-red-600", bg: "bg-red-50" },
     { label: "Processing", value: docs.filter((d) => ["processing", "structuring", "uploading"].includes(d.status)).length, color: "text-blue-600", bg: "bg-blue-50" },
+    // WhatsApp intake is hidden and not sold (N-13), so its card only shows when it is live.
+    ...(WHATSAPP_LIVE
+      ? [{ label: "Via WhatsApp", value: docs.filter((d) => d.source === "whatsapp").length, color: "text-green-700", bg: "bg-green-50" }]
+      : []),
   ];
 
   const sortLabel = SORT_OPTIONS.find((s) => s.value === sort)?.label ?? "Sort";
@@ -883,7 +889,7 @@ export default function DocumentsPage() {
 
         <main className="min-w-0 flex-1 p-4 sm:p-6">
           {/* Header */}
-          <div className="flex items-center justify-between mb-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
                 <FolderOpen className="w-5 h-5 text-primary" />
@@ -917,7 +923,7 @@ export default function DocumentsPage() {
           </div>
 
           {/* Stats bar */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
+          <div className={`grid grid-cols-2 gap-3 mb-6 ${statsItems.length > 5 ? "sm:grid-cols-3 lg:grid-cols-6" : "sm:grid-cols-5"}`}>
             {statsItems.map((s) => (
               <motion.div
                 key={s.label}
@@ -945,7 +951,7 @@ export default function DocumentsPage() {
                 </div>
                 <span className="text-xs font-semibold text-slate-500">{batchSummaries.length} batch{batchSummaries.length === 1 ? "" : "es"}</span>
               </div>
-              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                 {batchSummaries.slice(0, 6).map((batch) => (
                   <button
                     key={batch.id}
@@ -954,12 +960,12 @@ export default function DocumentsPage() {
                       setSelectedBatchId(batch.id);
                       setShowAdvancedFilters(true);
                     }}
-                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-left transition hover:border-emerald-200 hover:bg-emerald-50"
+                    className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-left transition hover:border-emerald-200 hover:bg-emerald-50"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-bold text-slate-800">{batch.label}</span>
                       <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-500 ring-1 ring-slate-200">
-                        {batch.documentCount} docs
+                        {batch.documentCount} {batch.documentCount === 1 ? "doc" : "docs"}
                       </span>
                     </div>
                     <p className="mt-1 text-xs text-slate-500">{batchDateLabel(batch.uploadedAt)}</p>
@@ -973,7 +979,7 @@ export default function DocumentsPage() {
           {/* Toolbar */}
           <div className="flex items-center gap-2 mb-4 flex-wrap">
             {/* Search */}
-            <div className="relative flex-1 min-w-[200px]">
+            <div className="relative basis-full sm:basis-auto sm:flex-1 sm:min-w-[200px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <input
                 value={search}

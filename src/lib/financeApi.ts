@@ -25,6 +25,7 @@ type BackendTotals = {
   grossExpenses: number;
   vatCollected: number;
   vatPaid: number;
+  vatNotReclaimable?: number;
   vatPayable: number;
   documentCount: number;
 };
@@ -66,11 +67,40 @@ export type FinancialReport = {
   documents: ProcessedDocument[];
   excludedDocuments?: ExcludedDocument[];
   excludedCount?: number;
+  duplicatesExcluded?: number;
+  /** R4-04: input VAT left out of the refundable figure, and why. */
+  vatNotReclaimable?: Array<{
+    documentId: string;
+    fileName: string;
+    currency: string;
+    vatAmount: number;
+    supplierTaxNumber: string | null;
+    reason: string;
+  }>;
+  /** F-02: VAT rates that do not fit the country. */
+  vatWarnings?: Array<{ documentId: string; fileName: string; vatRate: number | null; warning: string }>;
+  company?: { id: string | null; name: string | null };
+  dateRange?: { from: string | null; to: string | null };
 };
+
+/** R4-06: the API refused a report the plan does not include. */
+export class FeatureNotInPlanError extends Error {
+  constructor(message: string, public feature?: string) {
+    super(message);
+    this.name = "FeatureNotInPlanError";
+  }
+}
 
 export async function fetchFinancialReport(params: URLSearchParams = new URLSearchParams()) {
   const res = await apiFetch(apiUrl(`/api/finance/report?${params}`), { credentials: "include" });
   if (await handleUnauthorized(res)) return null;
+  if (res.status === 402) {
+    const body = await res.json().catch(() => ({}));
+    throw new FeatureNotInPlanError(
+      body.error || "This report is not included in your plan.",
+      body.feature,
+    );
+  }
   if (!res.ok) throw new Error(`Financial report failed (${res.status})`);
   return (await res.json()) as FinancialReport;
 }
@@ -114,6 +144,7 @@ export function selectFinancialReport(report: FinancialReport | null, currency: 
     netProfit: totalsRow?.netProfit ?? (revenue - expenses),
     vatCollected: totalsRow?.vatCollected ?? 0,
     vatPaid: totalsRow?.vatPaid ?? 0,
+    vatNotReclaimable: totalsRow?.vatNotReclaimable ?? 0,
     vatPayable: totalsRow?.vatPayable ?? 0,
     salesCount,
     expenseCount,

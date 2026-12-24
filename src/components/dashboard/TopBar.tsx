@@ -504,12 +504,15 @@ export default function TopBar({ title }: { title: string }) {
                 setShowProfile(false);
                 setShowNotif(false);
               }}
-              className="hidden md:flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition"
+              aria-label={`Company: ${selectedCompany?.name || "All companies"}`}
+              className="flex items-center gap-2 p-2 md:px-3 md:py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition"
             >
-              <span className="text-sm font-medium text-slate-700 max-w-[140px] truncate">
+              {/* The selector was hidden below 768 px, so phone users could not change company. */}
+              <Building2 className="w-4 h-4 text-slate-500 md:hidden" aria-hidden />
+              <span className="hidden md:block text-sm font-medium text-slate-700 max-w-[140px] truncate">
                 {selectedCompany?.name || "Select Company"}
               </span>
-              <ChevronDown className="w-4 h-4 text-slate-400" />
+              <ChevronDown className="hidden md:block w-4 h-4 text-slate-400" />
             </button>
 
             <AnimatePresence>
@@ -597,6 +600,8 @@ export default function TopBar({ title }: { title: string }) {
                           ))}
                         </div>
 
+                        {/* R4-12: company records are owner-only, so Members get no link to them. */}
+                        {canCreateCompanies && (
                         <div className="border-t border-slate-100 p-2">
                           <Link
                             href={canCreateCompanies ? "/dashboard/company?new=1" : "/dashboard/company"}
@@ -607,6 +612,7 @@ export default function TopBar({ title }: { title: string }) {
                             {canCreateCompanies ? "Add Company" : "View Companies"}
                           </Link>
                         </div>
+                        )}
                       </>
                     )}
                   </motion.div>

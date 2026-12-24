@@ -15,6 +15,7 @@ import type { ProcessedDocument, ExtractedField, LineItem, DocType, ExpenseCateg
 import { apiFetch, apiUrl } from "@/lib/api";
 import { useAuthenticatedPreviewUrl } from "@/lib/useAuthenticatedPreview";
 import { AiProcessingIndicators, ClassificationConfidenceBadge, DocTypeBadge, DocTypeDropdown } from "@/components/dashboard/DocTypeBadge";
+import { formatShortDateTime } from "@/lib/dates";
 import {
   EXPENSE_CATEGORY_GROUPS,
   deriveFinancialSummary,
@@ -228,6 +229,9 @@ function ReviewPageContent() {
   });
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [showRejectConfirm, setShowRejectConfirm] = useState(false);
+  // R4-03 / R3-03: reopen an approved document, or void a bad record.
+  const [reasonDialog, setReasonDialog] = useState<null | "reopen" | "void">(null);
+  const [reasonText, setReasonText] = useState("");
   const [showDuplicateConfirm, setShowDuplicateConfirm] = useState(false);
   const [showAuditModal, setShowAuditModal] = useState(false);
   const [showPreview, setShowPreview] = useState(true);
@@ -657,6 +661,40 @@ function ReviewPageContent() {
       setActionLoading(false);
     }
   }, [currentDoc, documents, addToast, fetchDocuments, selectDocument]);
+
+  const submitReasonAction = useCallback(async () => {
+    if (!currentDoc || !reasonDialog) return;
+    const reason = reasonText.trim();
+    if (reason.length < 3) {
+      addToast("Please give a reason.", "error");
+      return;
+    }
+    setActionLoading(true);
+    try {
+      const res = await apiFetch(apiUrl(`/api/documents/${currentDoc.id}/${reasonDialog}`), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ reason }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Could not ${reasonDialog} the document`);
+      }
+      addToast(
+        reasonDialog === "reopen"
+          ? `"${currentDoc.fileName}" is back in review and out of the reports until approved again`
+          : `"${currentDoc.fileName}" was voided and removed from all reports and exports`,
+      );
+      setReasonDialog(null);
+      setReasonText("");
+      await fetchDocuments();
+    } catch (e: unknown) {
+      addToast(e instanceof Error ? e.message : "Action failed", "error");
+    } finally {
+      setActionLoading(false);
+    }
+  }, [currentDoc, reasonDialog, reasonText, addToast, fetchDocuments]);
 
   const dismissDuplicateWarning = useCallback(async () => {
     if (!currentDoc) return;
@@ -1095,23 +1133,19 @@ function ReviewPageContent() {
         )}
 
         {/* Financial summary card */}
-        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="rounded-xl border border-gray-200 bg-white shadow-sm">
-          <div className="border-b border-gray-200 px-4 py-3 flex items-center justify-between">
-            <div>
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="@container rounded-xl border border-gray-200 bg-white shadow-sm">
+          <div className="border-b border-gray-200 px-4 py-3 flex items-center justify-between gap-3">
+            <div className="min-w-0">
               <h2 className="text-sm font-semibold text-gray-900">Financial Summary</h2>
-              <p className="text-[10px] text-gray-500">
-                {meta.affectsFinancials
-                  ? code === "sales_invoice"
-                    ? "Counts toward Revenue + VAT Collected"
-                    : "Counts toward Expenses + VAT Paid"
-                  : "Procurement tracking — no financial impact"}
-              </p>
+              <p className="text-[10px] text-gray-500">{describeInclusion(currentDoc, code)}</p>
             </div>
             <span className="text-[10px] uppercase tracking-wider font-semibold text-slate-500">
               {fin.currency}
             </span>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-4 py-3 text-xs">
+          {/* N-16: the columns overlapped when the preview made this pane narrow,
+              because the breakpoint followed the window, not the card. */}
+          <div className="grid grid-cols-1 gap-3 px-4 py-3 text-xs @[16rem]:grid-cols-2 @[34rem]:grid-cols-4 [&>div]:min-w-0 [&>div>p]:break-words">
             <div>
               <p className="text-[10px] uppercase tracking-wider text-slate-400 mb-0.5">Subtotal</p>
               <p className="font-semibold tabular-nums text-slate-900">{formatMoney(fin.subtotal, fin.currency)}</p>
@@ -1134,7 +1168,7 @@ function ReviewPageContent() {
             </div>
           </div>
           {isExpenseLike && (
-            <div className="border-t border-gray-100 px-4 py-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="border-t border-gray-100 px-4 py-3 flex flex-col gap-3 @[30rem]:flex-row @[30rem]:items-center @[30rem]:justify-between [&>div]:min-w-0">
               <div>
                 <p className="text-[10px] uppercase tracking-wider text-slate-400 mb-1">
                   {currentDoc.expenseCategoryManual ? "Approved Category" : "AI Suggested Category"}
@@ -1179,7 +1213,7 @@ function ReviewPageContent() {
                     if (nextCategory) void updateExpenseCategory(nextCategory);
                   }}
                   disabled={!isEditable}
-                  className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:opacity-60"
+                  className="min-w-0 max-w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:opacity-60"
                 >
                   <option value="">Select category…</option>
                   {supplierHistoryCategory && (
@@ -1296,7 +1330,8 @@ function ReviewPageContent() {
   return (
     <>
       <div className="flex h-screen overflow-hidden">
-        <aside className="w-72 flex-shrink-0 border-r border-gray-200 bg-white flex flex-col">
+        {/* R4-09 / M-04: on phones show the list or the document, not both. */}
+        <aside className={`${currentDoc ? "hidden md:flex" : "flex"} w-full flex-shrink-0 flex-col border-r border-gray-200 bg-white md:w-72`}>
           <div className="border-b border-gray-200 p-3">
             <Link
               href="/dashboard"
@@ -1373,7 +1408,7 @@ function ReviewPageContent() {
           <div className="border-t border-gray-200 p-2.5"><a href="/dashboard/upload" className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white hover:bg-indigo-700 transition"><Upload className="h-3.5 w-3.5" /> Upload New</a></div>
         </aside>
 
-        <main className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden bg-gray-50">
+        <main className={`${currentDoc ? "flex" : "hidden md:flex"} flex-1 min-h-0 min-w-0 flex-col overflow-hidden bg-gray-50`}>
           {!currentDoc ? (
             <div className="flex h-full items-center justify-center"><div className="text-center"><FileText className="mx-auto h-16 w-16 text-gray-300" /><h3 className="mt-4 text-lg font-semibold text-gray-600">Select a document</h3><p className="mt-1 text-sm text-gray-400">Choose a document from the sidebar to review</p></div></div>
           ) : ["uploading", "uploaded", "processing", "structuring"].includes(currentDoc.status) ? (
@@ -1399,8 +1434,46 @@ function ReviewPageContent() {
                       </span>
                     )}
                     {!isEditable && currentDoc.status !== "error" && (currentDoc.status === "approved" || currentDoc.status === "rejected") && (<span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-500 border border-gray-200">{currentDoc.status === "approved" ? <ShieldCheck className="h-3 w-3" /> : <ShieldX className="h-3 w-3" />} Read-only</span>)}
+                    {currentDoc.voidedAt && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white" title={currentDoc.voidReason}>
+                        <ShieldX className="h-3 w-3" /> Voided
+                      </span>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        selectDocument(null);
+                        // Keep the URL-sync effect from reopening the same ?doc= value.
+                        lastProcessedUrlDocId.current = highlightId ?? null;
+                      }}
+                      className="flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 md:hidden"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" /> Documents
+                    </button>
+                    {!currentDoc.voidedAt && (currentDoc.status === "approved" || currentDoc.status === "rejected") && (
+                      <button
+                        type="button"
+                        onClick={() => { setReasonText(""); setReasonDialog("reopen"); }}
+                        disabled={actionLoading}
+                        className="flex items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition disabled:opacity-60"
+                        title="Return to review so the figures can be corrected"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" /> Reopen
+                      </button>
+                    )}
+                    {!currentDoc.voidedAt && currentDoc.status !== "error" && (
+                      <button
+                        type="button"
+                        onClick={() => { setReasonText(""); setReasonDialog("void"); }}
+                        disabled={actionLoading}
+                        className="flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 transition disabled:opacity-60"
+                        title="Invalidate a record whose data was not read from the file"
+                      >
+                        <ShieldX className="h-3.5 w-3.5" /> Void
+                      </button>
+                    )}
                     {currentDoc.editHistory && currentDoc.editHistory.length > 0 && (
                       <button
                         type="button"
@@ -1436,16 +1509,40 @@ function ReviewPageContent() {
                   <span>&middot;</span>
                   <span>Confidence:</span> <ConfidenceBadge value={currentDoc.overallConfidence} />
                   {currentDoc.ocrEngine && <><span>&middot;</span><span className="capitalize">{currentDoc.ocrEngine} OCR</span></>}
-                  <span>&middot;</span><span>Updated {new Date(currentDoc.updatedAt).toLocaleString()}</span>
+                  {currentDoc.updatedAt && !Number.isNaN(new Date(currentDoc.updatedAt).getTime()) && (
+                    <><span>&middot;</span><span>Updated {formatShortDateTime(currentDoc.updatedAt)}</span></>
+                  )}
                 </div>
+                {(currentDoc.approvedAt || currentDoc.voidedAt || (currentDoc.reopenHistory?.length ?? 0) > 0) && (
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500">
+                    {currentDoc.status === "approved" && currentDoc.approvedAt && (
+                      <span>
+                        Approved by <span className="font-semibold text-gray-700">{currentDoc.approvedByName || "an unrecorded user (approved before approver tracking was added)"}</span>{" "}
+                        on {formatShortDateTime(currentDoc.approvedAt)}
+                      </span>
+                    )}
+                    {currentDoc.voidedAt && (
+                      <span className="text-red-600">
+                        Voided {formatShortDateTime(currentDoc.voidedAt)}: {currentDoc.voidReason}
+                      </span>
+                    )}
+                    {(currentDoc.reopenHistory?.length ?? 0) > 0 && (
+                      <span>
+                        Reopened {currentDoc.reopenHistory!.length}× &middot; last by{" "}
+                        {currentDoc.reopenHistory![currentDoc.reopenHistory!.length - 1].reopenedByName || "a user"}:{" "}
+                        &ldquo;{currentDoc.reopenHistory![currentDoc.reopenHistory!.length - 1].reason}&rdquo;
+                      </span>
+                    )}
+                  </div>
+                )}
                 <AiProcessingIndicators doc={currentDoc} className="mt-2" />
               </div>
-              <div id="split-container" className="flex-1 min-h-0 flex overflow-hidden">
+              <div id="split-container" className="flex-1 min-h-0 flex flex-col overflow-y-auto md:flex-row md:overflow-hidden">
                 {showPreview && (<>
-                  <div className="flex-shrink-0 min-h-0 overflow-hidden border-r border-gray-200" style={{ width: `${previewWidth}%` }}><DocumentPreview key={currentDoc.id} docId={currentDoc.id} fileType={currentDoc.fileType} fileName={currentDoc.fileName} /></div>
-                  <div className="w-1.5 flex-shrink-0 cursor-col-resize bg-gray-200 hover:bg-indigo-400 active:bg-indigo-500 transition-colors relative group" onMouseDown={handleMouseDown}><div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-5 z-10" /><div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity"><div className="h-1 w-1 rounded-full bg-white" /><div className="h-1 w-1 rounded-full bg-white" /><div className="h-1 w-1 rounded-full bg-white" /></div></div>
+                  <div className="h-[45vh] w-full flex-shrink-0 min-h-0 overflow-hidden border-b border-gray-200 md:h-auto md:w-[var(--preview-width)] md:border-b-0 md:border-r" style={{ ["--preview-width" as string]: `${previewWidth}%` }}><DocumentPreview key={currentDoc.id} docId={currentDoc.id} fileType={currentDoc.fileType} fileName={currentDoc.fileName} /></div>
+                  <div className="hidden md:block w-1.5 flex-shrink-0 cursor-col-resize bg-gray-200 hover:bg-indigo-400 active:bg-indigo-500 transition-colors relative group" onMouseDown={handleMouseDown}><div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-5 z-10" /><div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity"><div className="h-1 w-1 rounded-full bg-white" /><div className="h-1 w-1 rounded-full bg-white" /><div className="h-1 w-1 rounded-full bg-white" /></div></div>
                 </>)}
-                <div className="flex-1 min-h-0 min-w-0 overflow-y-auto bg-gray-50">
+                <div className="min-w-0 bg-gray-50 md:min-h-0 md:flex-1 md:overflow-y-auto">
                   {currentDoc.status === "error" ? renderManualRecoveryForm() : renderExtractedData()}
                 </div>
               </div>
@@ -1575,7 +1672,7 @@ function ReviewPageContent() {
                     <div key={idx} className="rounded-xl border border-gray-200 bg-gray-50/60 p-3.5 text-xs">
                       <div className="flex items-center justify-between text-[11px] text-gray-500 mb-1.5">
                         <span className="font-semibold text-gray-900">{item.field}</span>
-                        <span>{new Date(item.editedAt).toLocaleString()}</span>
+                        <span>{formatShortDateTime(item.editedAt)}</span>
                       </div>
                       <div className="flex items-center gap-2 font-mono text-[11px] flex-wrap">
                         <span className="line-through text-red-600 bg-red-50 px-1.5 py-0.5 rounded border border-red-200 truncate max-w-[200px]" title={item.oldValue || "<empty>"}>
@@ -1607,6 +1704,41 @@ function ReviewPageContent() {
           </motion.div>
         )}
 
+        {reasonDialog && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" onClick={() => setReasonDialog(null)}>
+            <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+              <h3 className="text-lg font-semibold text-gray-900">
+                {reasonDialog === "reopen" ? "Reopen this document?" : "Void this record?"}
+              </h3>
+              <p className="mt-2 text-sm text-gray-600">
+                {reasonDialog === "reopen"
+                  ? "It returns to review and leaves Finance, P&L and VAT until it is approved again. Your reason is kept in its history."
+                  : "Use this for a record whose figures were not read from the file. It is removed from every report and export and cannot be edited again. The file and its history are kept."}
+              </p>
+              <label htmlFor="reason-text" className="mt-4 block text-xs font-semibold text-gray-700">Reason</label>
+              <textarea
+                id="reason-text"
+                value={reasonText}
+                onChange={(e) => setReasonText(e.target.value)}
+                rows={3}
+                maxLength={500}
+                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                placeholder={reasonDialog === "reopen" ? "e.g. Credit note total needs correcting" : "e.g. Total does not match the receipt"}
+              />
+              <div className="mt-5 flex justify-end gap-3">
+                <button onClick={() => setReasonDialog(null)} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition">Cancel</button>
+                <button
+                  onClick={() => void submitReasonAction()}
+                  disabled={actionLoading || reasonText.trim().length < 3}
+                  className={`rounded-lg px-4 py-2 text-sm font-medium text-white transition disabled:opacity-50 ${reasonDialog === "void" ? "bg-red-600 hover:bg-red-700" : "bg-indigo-600 hover:bg-indigo-700"}`}
+                >
+                  {reasonDialog === "reopen" ? "Reopen" : "Void record"}
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+
         {showRejectConfirm && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={() => setShowRejectConfirm(false)}>
             <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-xl bg-white p-6 shadow-xl">
@@ -1620,6 +1752,38 @@ function ReviewPageContent() {
       <ToastContainer toasts={toasts} dismiss={dismissToast} />
     </>
   );
+}
+
+/**
+ * R4-08 / N-07: what this document does to the books, by the same rule the
+ * API uses for Finance, P&L and VAT (approved, a counted type, and figures
+ * that reconcile). The panel used to say "Counts toward Expenses" for a
+ * document Finance listed as excluded.
+ */
+/** Mirrors the API rule: input VAT is reclaimable only with a valid UAE TRN. */
+function inputVatReclaimable(doc: ProcessedDocument): boolean {
+  if (!(Math.abs(Number(doc.financial?.vatAmount) || 0) > 0)) return true;
+  return /^100\d{12}$/.test(String(doc.financial?.trn ?? "").replace(/[\s\-.]/g, ""));
+}
+
+function describeInclusion(doc: ProcessedDocument, code: string): string {
+  const target =
+    code === "sales_invoice" ? "Revenue + VAT Collected" : "Expenses + VAT";
+  const countedType = code === "sales_invoice" || code === "expense_invoice" || code === "receipt";
+  const reconciles = doc.financial?.reconciliation?.isValid === true;
+  if (doc.voidedAt) return "Voided: not counted in any report or export";
+  if (code === "purchase_order") return "Procurement tracking: no financial impact";
+  if (!countedType) return "Not counted: set the document type first";
+  if (doc.status === "approved") {
+    if (!reconciles) return "Approved but excluded from reports: the figures do not reconcile. Reopen to correct.";
+    return code !== "sales_invoice" && !inputVatReclaimable(doc)
+      ? "Counted in Expenses; VAT not reclaimable (no valid UAE supplier TRN)"
+      : `Counted in ${target}`;
+  }
+  if (doc.status === "rejected") return "Rejected: not counted";
+  return reconciles
+    ? `Will count toward ${target} once approved`
+    : "Will not be counted until the figures reconcile";
 }
 
 function ReviewPageFallback() {

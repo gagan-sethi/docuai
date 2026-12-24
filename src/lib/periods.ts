@@ -200,3 +200,30 @@ export function periodLabel(value: FinancialPeriodValue, custom?: CustomDateRang
   }
   return `Custom: ${formatDateRangeLabel(calculateFinancialPeriod(value, custom))}`;
 }
+
+/**
+ * R4-21: the query string every financial page and export uses for a period.
+ *
+ * Dates are the user's local calendar dates. This used to be built with
+ * toISOString(), which converts to UTC first, so in the UAE (UTC+4) "This
+ * Month" from 1 December started on 30 November.
+ */
+export function financialPeriodQuery(
+  value: FinancialPeriodValue,
+  custom?: CustomDateRange,
+): URLSearchParams {
+  const params = new URLSearchParams();
+  if (value !== "all_time") {
+    const range = calculateFinancialPeriod(value, custom);
+    params.set("fromDate", dateToInputValue(range.from));
+    params.set("toDate", dateToInputValue(range.to));
+  }
+  return params;
+}
+
+export function financialPeriodRangeLabel(
+  value: FinancialPeriodValue,
+  custom?: CustomDateRange,
+): string {
+  return value === "all_time" ? "All time" : formatDateRangeLabel(calculateFinancialPeriod(value, custom));
+}

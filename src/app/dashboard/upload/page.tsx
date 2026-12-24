@@ -34,6 +34,7 @@ import UpgradeModal from "@/components/dashboard/UpgradeModal";
 import ManagePlanModal from "@/components/dashboard/ManagePlanModal";
 import { apiFetch, apiUrl, downloadApiFile } from "@/lib/api";
 import { handleUnauthorized } from "@/lib/api";
+import { formatPlanName } from "@/lib/plans";
 import {
   batchSummaryLine,
   completeUploadBatch,
@@ -177,7 +178,7 @@ async function detectDocumentType(
     onUpdate({
       status: "ready",
       detectedType: data.type as DocInputType,
-      detectedConfidence: data.confidence,
+      detectedConfidence: typeof data.confidence === "number" ? data.confidence : undefined,
       isHandwrittenOverride: data.type === "handwritten",
     });
   } catch {
@@ -185,9 +186,30 @@ async function detectDocumentType(
   }
 }
 
+/**
+ * R3-01: messages the API has already classified and written for customers
+ * (outage vs busy vs unreadable file). They are shown unchanged instead of
+ * being folded back into one generic "temporarily unavailable" text.
+ */
+const CLASSIFIED_PREFIX = "CLASSIFIED:";
+const CLASSIFIED_CODES = new Set([
+  "provider_unavailable",
+  "provider_busy",
+  "unreadable_document",
+  "processing_failed",
+  "COMPANY_REQUIRED",
+  "COMPANY_NOT_FOUND",
+]);
+
+function classifiedError(err: { error?: string; code?: string }, prefix = ""): Error | null {
+  if (!err.code || !CLASSIFIED_CODES.has(err.code) || !err.error) return null;
+  return new Error(`${CLASSIFIED_PREFIX}${prefix}${err.error}`);
+}
+
 function sanitizeUploadErrorMessage(raw: string): string {
   if (!raw) return "Processing failed. Please try again.";
   if (raw.startsWith("UPGRADE_REQUIRED:")) return raw;
+  if (raw.startsWith(CLASSIFIED_PREFIX)) return raw.slice(CLASSIFIED_PREFIX.length);
 
   const lower = raw.toLowerCase();
   if (lower.includes("rate limit") || lower.includes("429")) {
@@ -261,7 +283,7 @@ async function processFile(
       if (uploadRes.status === 403 && err.upgradeRequired) {
         throw new Error(`UPGRADE_REQUIRED:${err.message || err.error || "Plan limit reached"}`);
       }
-      throw new Error(err.error || "Upload failed");
+      throw classifiedError(err) ?? new Error(err.error || "Upload failed");
     }
 
     const uploadData = (await uploadRes.json()) as UploadApiResponse;
@@ -345,7 +367,7 @@ async function processFile(
           }
         }
 
-        throw new Error(`${prefix}${errorMsg}`);
+        throw classifiedError(err, prefix) ?? new Error(`${prefix}${errorMsg}`);
       }
 
       processedResults.push(await processRes.json());
@@ -563,8 +585,8 @@ export default function UploadPage() {
   const docRemaining = planInfo.documentsRemaining;
   if (typeof docRemaining === "number" && readyFiles.length > docRemaining) {
     const message = docRemaining === 0
-      ? `You've used all ${docLimit} documents on your ${planInfo.label} plan this month. Upgrade to process ${readyFiles.length} more.`
-      : `You're trying to process ${readyFiles.length} documents but only ${docRemaining} remain on your ${planInfo.label} plan this month. Upgrade for higher limits.`;
+      ? `You've used all ${docLimit} documents on your ${formatPlanName(planInfo.label)} this month. Upgrade to process ${readyFiles.length} more.`
+      : `You're trying to process ${readyFiles.length} documents but only ${docRemaining} remain on your ${formatPlanName(planInfo.label)} this month. Upgrade for higher limits.`;
     
     // Only show upgrade modal if viewer is owner
     if (planInfo.viewerIsOwner) {

@@ -430,3 +430,16 @@ export async function loadPublicPlans(): Promise<PlansResult> {
     return { plans: sortPlans(fallbackPlans.map(mapPlan)), source: "fallback" };
   }
 }
+
+/**
+ * N-18: plan labels are typed by admins ("Starter Plan Yearly"), and pages
+ * appended " plan" to them, giving "Starter Plan Yearly plan". This drops
+ * the word wherever it appears and adds it once at the end.
+ */
+export function formatPlanName(label: string | null | undefined): string {
+  const core = String(label ?? "")
+    .replace(/\bplan\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return `${core || "Free"} plan`;
+}

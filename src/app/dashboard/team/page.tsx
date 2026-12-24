@@ -45,6 +45,7 @@ import TopBar from "@/components/dashboard/TopBar";
 import { useSidebarOffset } from "@/lib/useSidebarOffset";
 import ManagePlanModal from "@/components/dashboard/ManagePlanModal";
 import { apiFetch, apiUrl } from "@/lib/api";
+import { formatPlanName } from "@/lib/plans";
 import { formatShortDate } from "@/lib/dates";
 
 type TeamRole = "owner" | "admin" | "member";
@@ -495,7 +496,7 @@ function SeatHero({
           <div>
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-white/70 mb-2">
               <Sparkles className="w-3.5 h-3.5" />
-              {data.plan.label.trim().toLowerCase().endsWith("plan") ? data.plan.label : `${data.plan.label} plan`} · seats
+              {formatPlanName(data.plan.label)} · seats
             </div>
             <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight">
               {data.seats.used}
@@ -554,7 +555,7 @@ function SeatHero({
           <div className="mt-5 p-3 rounded-xl bg-white/10 border border-white/20 text-xs text-white inline-flex items-start gap-2">
             <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
             <span>
-              You&rsquo;ve reached your seat limit on the <strong>{data.plan.label}</strong> plan.
+              You&rsquo;ve reached your seat limit on the <strong>{formatPlanName(data.plan.label)}</strong>.
               <button onClick={onUpgrade} className="ml-1 underline font-semibold">
                 Upgrade to invite more teammates.
               </button>

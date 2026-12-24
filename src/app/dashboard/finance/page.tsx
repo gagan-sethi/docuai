@@ -18,12 +18,13 @@ import {
   PieChart,
   FileSpreadsheet,
   Printer,
-  CalendarRange,
   AlertCircle,
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
 import Sidebar from "@/components/dashboard/Sidebar";
+import FinancialPeriodSelect from "@/components/dashboard/FinancialPeriodSelect";
+import { useFinancialPeriod, withPeriod } from "@/lib/useFinancialPeriod";
 import TopBar from "@/components/dashboard/TopBar";
 import { apiUrl, downloadApiFile } from "@/lib/api";
 import type { ProcessedDocument } from "@/lib/types";
@@ -38,16 +39,7 @@ import {
 } from "@/lib/finance";
 import { fetchFinancialReport, selectFinancialReport, type FinancialReport } from "@/lib/financeApi";
 import { AiProcessingIndicators, DocTypeBadge } from "@/components/dashboard/DocTypeBadge";
-import {
-  calculateFinancialPeriod,
-  dateToInputValue,
-  FINANCIAL_PERIOD_CUSTOM_STORAGE_KEY,
-  FINANCIAL_PERIOD_OPTIONS,
-  FINANCIAL_PERIOD_STORAGE_KEY,
-  formatDateRangeLabel,
-  type CustomDateRange,
-  type FinancialPeriodValue,
-} from "@/lib/periods";
+
 
 // ─── Sparkline ──────────────────────────────────────────────────
 
@@ -134,15 +126,17 @@ export default function FinanceDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [period, setPeriod] = useState<FinancialPeriodValue>("this_month");
+  const {
+    period,
+    setPeriod,
+    customRange,
+    setCustomRange,
+    query: periodQuery,
+    label: periodRangeLabel,
+    ready: periodReady,
+  } = useFinancialPeriod();
   const [selectedCurrency, setSelectedCurrency] = useState<SupportedCurrency>("AED");
   const [showExcluded, setShowExcluded] = useState(false);
-  const [customRange, setCustomRange] = useState<CustomDateRange>(() => {
-    const now = new Date();
-    const from = new Date(now);
-    from.setDate(now.getDate() - 13);
-    return { from: dateToInputValue(from), to: dateToInputValue(now) };
-  });
 
   useEffect(() => {
     const sidebar = document.querySelector("aside");
@@ -159,53 +153,22 @@ export default function FinanceDashboardPage() {
   const fetchDocs = useCallback(async (showSpinner = false) => {
     if (showSpinner) setRefreshing(true);
     try {
-      const params = new URLSearchParams();
-      if (period !== "all_time") {
-        const range = calculateFinancialPeriod(period, customRange);
-        params.set("fromDate", range.from.toISOString().slice(0, 10));
-        params.set("toDate", range.to.toISOString().slice(0, 10));
-      }
-      setReport(await fetchFinancialReport(params));
+      setReport(await fetchFinancialReport(new URLSearchParams(periodQuery)));
     } catch { /* ignore */ }
     setLoading(false);
     setRefreshing(false);
-  }, [period, customRange]);
+  }, [periodQuery]);
 
   useEffect(() => {
+    if (!periodReady) return;
     const first = window.setTimeout(() => fetchDocs(), 0);
     const t = window.setInterval(() => fetchDocs(), 30000);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(t);
     };
-  }, [fetchDocs]);
+  }, [fetchDocs, periodReady]);
 
-  useEffect(() => {
-    try {
-      const savedPeriod = window.localStorage.getItem(FINANCIAL_PERIOD_STORAGE_KEY) as FinancialPeriodValue | null;
-      const savedCustom = window.localStorage.getItem(FINANCIAL_PERIOD_CUSTOM_STORAGE_KEY);
-      const parsedCustom = savedCustom ? JSON.parse(savedCustom) : null;
-      queueMicrotask(() => {
-        if (savedPeriod && FINANCIAL_PERIOD_OPTIONS.some((opt) => opt.value === savedPeriod)) {
-          setPeriod(savedPeriod);
-        }
-        if (parsedCustom?.from && parsedCustom?.to) setCustomRange(parsedCustom);
-      });
-    } catch { /* ignore local preference failures */ }
-  }, []);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(FINANCIAL_PERIOD_STORAGE_KEY, period);
-      window.localStorage.setItem(FINANCIAL_PERIOD_CUSTOM_STORAGE_KEY, JSON.stringify(customRange));
-    } catch { /* ignore local preference failures */ }
-  }, [period, customRange]);
-
-  const periodRange = useMemo(() => calculateFinancialPeriod(period, customRange), [period, customRange]);
-  const periodRangeLabel = useMemo(
-    () => (period === "all_time" ? "All time" : formatDateRangeLabel(periodRange)),
-    [period, periodRange]
-  );
   const currencies = (report?.totalsByCurrency.map((row) => row.currency) ?? []);
   const effectiveCurrency = currencies.includes(selectedCurrency)
     ? selectedCurrency
@@ -271,43 +234,12 @@ export default function FinanceDashboardPage() {
                   ))}
                 </select>
               )}
-              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
-                <CalendarRange className="h-4 w-4 text-slate-400" />
-                <label htmlFor="financial-period" className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Financial Period
-                </label>
-                <select
-                  id="financial-period"
-                  value={period}
-                  onChange={(e) => setPeriod(e.target.value as FinancialPeriodValue)}
-                  className="min-w-[150px] bg-transparent text-sm font-semibold text-slate-800 outline-none"
-                >
-                  {FINANCIAL_PERIOD_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                {period === "custom" && (
-                  <div className="flex items-center gap-1 border-l border-slate-200 pl-2">
-                    <input
-                      type="date"
-                      value={customRange.from}
-                      onChange={(e) => setCustomRange((prev) => ({ ...prev, from: e.target.value }))}
-                      className="w-[132px] rounded-lg border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 outline-none focus:border-primary"
-                      aria-label="Custom period start date"
-                    />
-                    <span className="text-xs text-slate-400">to</span>
-                    <input
-                      type="date"
-                      value={customRange.to}
-                      onChange={(e) => setCustomRange((prev) => ({ ...prev, to: e.target.value }))}
-                      className="w-[132px] rounded-lg border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 outline-none focus:border-primary"
-                      aria-label="Custom period end date"
-                    />
-                  </div>
-                )}
-              </div>
+              <FinancialPeriodSelect
+                period={period}
+                onPeriodChange={setPeriod}
+                customRange={customRange}
+                onCustomRangeChange={setCustomRange}
+              />
               <button
                 onClick={() => fetchDocs(true)}
                 disabled={refreshing}
@@ -341,12 +273,12 @@ export default function FinanceDashboardPage() {
                 {exportOpen && (
                   <div className="absolute right-0 mt-2 z-30 min-w-[220px] rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden">
                     {[
-                      { label: "VAT Summary (Excel)", icon: FileSpreadsheet, run: () => void downloadApiFile(apiUrl(`/api/finance/export?format=xlsx&type=vat&currency=${effectiveCurrency}`)) },
-                      { label: "VAT Summary (CSV)", icon: FileText, run: () => void downloadApiFile(apiUrl(`/api/finance/export?format=csv&type=vat&currency=${effectiveCurrency}`)) },
-                      { label: "VAT Summary (PDF)", icon: Printer, run: () => void downloadApiFile(apiUrl(`/api/finance/export?format=pdf&type=vat&currency=${effectiveCurrency}`)) },
-                      { label: "P&L (Excel)", icon: FileSpreadsheet, run: () => void downloadApiFile(apiUrl(`/api/finance/export?format=xlsx&type=pnl&currency=${effectiveCurrency}`)) },
-                      { label: "P&L (CSV)", icon: FileText, run: () => void downloadApiFile(apiUrl(`/api/finance/export?format=csv&type=pnl&currency=${effectiveCurrency}`)) },
-                      { label: "Accounting Ledger (CSV)", icon: FileText, run: () => void downloadApiFile(apiUrl(`/api/finance/export?format=csv&type=ledger&currency=${effectiveCurrency}`)) },
+                      { label: "VAT Summary (Excel)", icon: FileSpreadsheet, run: () => void downloadApiFile(withPeriod(apiUrl(`/api/finance/export?format=xlsx&type=vat&currency=${effectiveCurrency}`), periodQuery)) },
+                      { label: "VAT Summary (CSV)", icon: FileText, run: () => void downloadApiFile(withPeriod(apiUrl(`/api/finance/export?format=csv&type=vat&currency=${effectiveCurrency}`), periodQuery)) },
+                      { label: "VAT Summary (PDF)", icon: Printer, run: () => void downloadApiFile(withPeriod(apiUrl(`/api/finance/export?format=pdf&type=vat&currency=${effectiveCurrency}`), periodQuery)) },
+                      { label: "P&L (Excel)", icon: FileSpreadsheet, run: () => void downloadApiFile(withPeriod(apiUrl(`/api/finance/export?format=xlsx&type=pnl&currency=${effectiveCurrency}`), periodQuery)) },
+                      { label: "P&L (CSV)", icon: FileText, run: () => void downloadApiFile(withPeriod(apiUrl(`/api/finance/export?format=csv&type=pnl&currency=${effectiveCurrency}`), periodQuery)) },
+                      { label: "Accounting Ledger (CSV)", icon: FileText, run: () => void downloadApiFile(withPeriod(apiUrl(`/api/finance/export?format=csv&type=ledger&currency=${effectiveCurrency}`), periodQuery)) },
                     ].map((item) => (
                       <button
                         key={item.label}
@@ -397,7 +329,7 @@ export default function FinanceDashboardPage() {
                  value={formatCompactMoney(totals.expenses, totals.currency)}
                   Icon={TrendingDown}
                   tone="rose"
-                  helper={`${totals.expenseCount + totals.receiptCount} expense docs`}
+                  helper={`${totals.expenseCount + totals.receiptCount} expense ${totals.expenseCount + totals.receiptCount === 1 ? "doc" : "docs"}`}
                   trend={expenseTrend}
                 />
                 <KpiCard
