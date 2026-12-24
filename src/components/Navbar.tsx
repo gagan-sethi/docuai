@@ -3,8 +3,9 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowRight, Menu, X, MessageCircle } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
-import BrandLogo from "@/components/BrandLogo";
+import { usePathname } from "next/navigation";
 import {
   BLOG_LIVE,
   PARTNER_PROGRAM_LIVE,
@@ -36,123 +37,138 @@ const navLinks: NavLink[] = [
 export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const pathname = usePathname();
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 20);
-    window.addEventListener("scroll", handleScroll);
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
   return (
-    <motion.nav
-      initial={{ y: -100 }}
+    <motion.header
+      initial={{ y: -90 }}
       animate={{ y: 0 }}
-      transition={{ duration: 0.6, ease: "easeOut" }}
-      className="fixed left-0 right-0 top-4 z-50 px-3 sm:px-6 lg:px-8"
+      transition={{ duration: 0.5, ease: "easeOut" }}
+      className={`fixed inset-x-0 top-0 z-50 transition-[background-color,box-shadow] duration-300 ${
+        scrolled || isOpen
+          ? "bg-white shadow-[0_1px_0_#e2e8f0,0_12px_32px_-18px_rgba(8,47,115,0.35)]"
+          : "bg-transparent"
+      }`}
     >
-      <div
-        className={`mx-auto max-w-7xl overflow-hidden rounded-[1.35rem] border transition-all duration-300 ${
-          scrolled
-            ? "border-slate-200/80 bg-white/95 shadow-xl shadow-slate-900/10 backdrop-blur-xl"
-            : "border-white/80 bg-white/80 shadow-lg shadow-slate-900/5 backdrop-blur-xl"
-        }`}
+      <nav
+        aria-label="Main"
+        className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-6 px-5 sm:px-6 lg:h-20 lg:px-8"
       >
-        <div className="px-4 sm:px-5">
-          <div className="flex h-14 items-center justify-between">
-            <Link href="/" className="flex items-center gap-2.5 group">
-              <BrandLogo
-                priority
-                className="h-9 w-[150px]"
-                imageClassName="h-full w-full"
-              />
-            </Link>
+        <Link href="/" aria-label="Invonix home" className="shrink-0 rounded-md">
+          {/* Trimmed, transparent artwork: the padded logo file rendered far
+              smaller than its box. */}
+          <Image
+            src="/brand/invonix-wordmark.png"
+            alt="Invonix"
+            width={397}
+            height={87}
+            preload
+            className="h-auto w-[146px] sm:w-[160px] xl:w-[184px]"
+          />
+        </Link>
 
-            <div className="hidden lg:flex items-center gap-1 rounded-xl bg-slate-50/80 p-1 ring-1 ring-slate-200/70">
-              {navLinks.map((link) => (
-                <a
-                  key={link.name}
-                  href={link.href}
-                  className={`px-3.5 py-2 text-sm font-semibold rounded-lg transition-colors ${
-                    link.highlight
-                      ? "text-emerald-700 bg-emerald-50 ring-1 ring-emerald-100 hover:bg-emerald-100 flex items-center gap-1.5"
-                      : "text-slate-600 hover:text-primary hover:bg-white"
+        <div className="hidden items-center gap-6 lg:flex xl:gap-8">
+          {navLinks.map((link) => {
+            const active = pathname === link.href;
+            return (
+              <Link
+                key={link.name}
+                href={link.href}
+                aria-current={active ? "page" : undefined}
+                className={`group relative inline-flex items-center gap-1.5 whitespace-nowrap py-2 text-[15px] font-medium transition-colors ${
+                  link.highlight
+                    ? "text-emerald-700"
+                    : active
+                      ? "text-primary"
+                      : "text-slate-700 hover:text-slate-950"
+                }`}
+              >
+                {link.highlight && <MessageCircle className="h-4 w-4" />}
+                {link.name}
+                <span
+                  aria-hidden="true"
+                  className={`absolute inset-x-0 bottom-0 h-0.5 origin-left bg-primary transition-transform duration-300 ${
+                    active ? "scale-x-100" : "scale-x-0 group-hover:scale-x-100"
                   }`}
-                >
-                  {link.highlight && <MessageCircle className="w-3.5 h-3.5" />}
-                  {link.name}
-                </a>
-              ))}
-            </div>
-
-            <div className="hidden lg:flex items-center gap-3">
-              <Link
-                href="/login"
-                className="whitespace-nowrap px-3 py-2 text-sm font-semibold text-slate-700 hover:text-primary transition-colors"
-              >
-                Log in
+                />
               </Link>
-              <Link
-                href="/signup"
-                className="btn-shine group inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-primary/20 bg-gradient-to-r from-primary-dark via-primary to-secondary px-4 text-sm font-bold text-white shadow-lg shadow-primary/20 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-primary/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                <span>{PRIMARY_CTA_LABEL}</span>
-                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-              </Link>
-            </div>
-
-            <button
-              onClick={() => setIsOpen(!isOpen)}
-              className="lg:hidden p-2 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors"
-              aria-label="Toggle navigation menu"
-            >
-              {isOpen ? (
-                <X className="w-6 h-6" />
-              ) : (
-                <Menu className="w-6 h-6" />
-              )}
-            </button>
-          </div>
+            );
+          })}
         </div>
 
-        <AnimatePresence>
-          {isOpen && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              className="lg:hidden border-t border-slate-200/70 bg-white/95"
-            >
-              <div className="px-4 py-5 space-y-1">
-                {navLinks.map((link) => (
-                  <a
-                    key={link.name}
-                    href={link.href}
-                    onClick={() => setIsOpen(false)}
-                    className="block px-4 py-3 text-base font-semibold text-slate-700 hover:text-primary hover:bg-primary/5 rounded-lg transition-colors"
-                  >
-                    {link.name}
-                  </a>
-                ))}
-                <div className="pt-4 space-y-2 border-t border-slate-200 mt-4">
-                  <Link
-                    href="/login"
-                    className="block w-full px-4 py-3 text-center text-base font-semibold text-slate-700 hover:bg-slate-50 rounded-lg transition-colors"
-                  >
-                    Log in
-                  </Link>
-                  <Link
-                    href="/signup"
-                    className="btn-shine group flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-primary-dark via-primary to-secondary px-4 py-3 text-base font-bold text-white shadow-lg shadow-primary/20 transition-all duration-200 hover:shadow-primary/30"
-                  >
-                    <span>{PRIMARY_CTA_LABEL}</span>
-                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                  </Link>
-                </div>
+        <div className="hidden shrink-0 items-center gap-6 lg:flex">
+          <Link
+            href="/login"
+            className="whitespace-nowrap py-2 text-[15px] font-medium text-slate-700 transition-colors hover:text-primary"
+          >
+            Log in
+          </Link>
+          <Link
+            href="/signup"
+            className="group inline-flex h-12 items-center gap-2 whitespace-nowrap rounded-md bg-primary px-5 text-[15px] font-semibold text-white transition-colors hover:bg-primary-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            {PRIMARY_CTA_LABEL}
+            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+          </Link>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setIsOpen(!isOpen)}
+          className="-mr-2 flex h-11 w-11 items-center justify-center rounded-lg text-slate-900 transition-colors hover:bg-slate-900/5 lg:hidden"
+          aria-label={isOpen ? "Close menu" : "Open menu"}
+          aria-expanded={isOpen}
+          aria-controls="mobile-menu"
+        >
+          {isOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+        </button>
+      </nav>
+
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            id="mobile-menu"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="overflow-hidden bg-white lg:hidden"
+          >
+            <div className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-slate-200 px-5 pb-6 pt-2">
+              {navLinks.map((link) => (
+                <Link
+                  key={link.name}
+                  href={link.href}
+                  onClick={() => setIsOpen(false)}
+                  className="block border-b border-slate-100 py-3.5 text-lg font-medium text-slate-900 hover:text-primary"
+                >
+                  {link.name}
+                </Link>
+              ))}
+              <div className="mt-6 grid grid-cols-2 gap-3">
+                <Link
+                  href="/login"
+                  className="flex h-12 items-center justify-center rounded-md border border-slate-300 font-semibold text-slate-900"
+                >
+                  Log in
+                </Link>
+                <Link
+                  href="/signup"
+                  className="flex h-12 items-center justify-center rounded-md bg-primary font-semibold text-white"
+                >
+                  {PRIMARY_CTA_LABEL}
+                </Link>
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-    </motion.nav>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.header>
   );
 }
