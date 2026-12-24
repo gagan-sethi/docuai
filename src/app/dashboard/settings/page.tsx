@@ -9,6 +9,7 @@
  *   3. Password         – POST  /api/auth/forgot-password  (sends reset link)
  *   4. Preferences      – GET/PATCH /api/user/preferences  (WhatsApp auto-merge)
  *   5. Account & Sign-out
+ *   6. Your data        – GET /api/user/data-export, POST /api/user/close-account
  *
  * The page is intentionally one column with section cards so that
  * both desktop and mobile feel calm — settings are a low-frequency,
@@ -35,12 +36,16 @@ import {
   Building2,
   Sparkles,
   ExternalLink,
+  Download,
+  Trash2,
+  MonitorSmartphone,
 } from "lucide-react";
+import { SessionList, TwoFactorControls } from "@/components/dashboard/SecuritySection";
 import Sidebar from "@/components/dashboard/Sidebar";
 import TopBar from "@/components/dashboard/TopBar";
 import { useSidebarOffset } from "@/lib/useSidebarOffset";
 import { WHATSAPP_LIVE } from "@/lib/siteConfig";
-import { apiFetch, apiUrl, clearAuthToken } from "@/lib/api";
+import { apiFetch, apiUrl, clearAuthToken, downloadApiFile } from "@/lib/api";
 
 interface MeUser {
   _id?: string;
@@ -52,6 +57,7 @@ interface MeUser {
   plan?: string;
   isEmailVerified?: boolean;
   isWhatsAppLinked?: boolean;
+  twoFactorEnabled?: boolean;
 }
 
 interface Preferences {
@@ -155,6 +161,29 @@ export default function SettingsPage() {
               <ProfileSection me={me} onSaved={(u) => { setMe(u); showToast({ type: "success", message: "Profile updated" }); }} onError={(m) => showToast({ type: "error", message: m })} />
               <EmailSection me={me} onUpdated={(email) => { setMe((prev) => prev ? { ...prev, email, isEmailVerified: false } : prev); showToast({ type: "success", message: "Verification email sent" }); }} onError={(m) => showToast({ type: "error", message: m })} />
               <PasswordSection email={me?.email} onSent={() => showToast({ type: "success", message: "Password reset link sent" })} onError={(m) => showToast({ type: "error", message: m })} />
+              <Section
+                icon={<ShieldCheck className="w-4 h-4" />}
+                title="Two-factor login"
+                description="A second check when you sign in."
+              >
+                <TwoFactorControls
+                  enabled={Boolean(me?.twoFactorEnabled)}
+                  email={me?.email}
+                  onChange={(twoFactorEnabled) => setMe((prev) => (prev ? { ...prev, twoFactorEnabled } : prev))}
+                  onDone={(message) => showToast({ type: "success", message })}
+                  onError={(message) => showToast({ type: "error", message })}
+                />
+              </Section>
+              <Section
+                icon={<MonitorSmartphone className="w-4 h-4" />}
+                title="Signed-in devices"
+                description="Sign out any device you do not recognise, then reset your password."
+              >
+                <SessionList
+                  onDone={(message) => showToast({ type: "success", message })}
+                  onError={(message) => showToast({ type: "error", message })}
+                />
+              </Section>
               {/* WhatsApp auto-merge settings — offering to configure intake
                   the product is not accepting yet would be the same promise
                   gap CB-09 flagged elsewhere. */}
@@ -162,6 +191,11 @@ export default function SettingsPage() {
                 <PreferencesSection prefs={prefs} onSaved={(p) => { setPrefs(p); showToast({ type: "success", message: "Preferences saved" }); }} onError={(m) => showToast({ type: "error", message: m })} />
               )}
               <AccountSection me={me} workspacePlan={workspacePlan} />
+              <DataSection
+                isOwner={workspacePlan?.viewerIsOwner !== false}
+                onError={(m) => showToast({ type: "error", message: m })}
+                onExported={() => showToast({ type: "success", message: "Your data export has downloaded" })}
+              />
             </div>
           )}
         </div>
@@ -734,6 +768,168 @@ function AccountSection({
             Sign out
           </span>
         </button>
+      </div>
+    </Section>
+  );
+}
+
+// ─── 6. Your data (R4-11 / R3-18) ─────────────────────────────
+function DataSection({
+  isOwner,
+  onError,
+  onExported,
+}: {
+  isOwner: boolean;
+  onError: (message: string) => void;
+  onExported: () => void;
+}) {
+  const router = useRouter();
+  const [exporting, setExporting] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [showClose, setShowClose] = useState(false);
+  const [confirmText, setConfirmText] = useState("");
+  const [password, setPassword] = useState("");
+  const [reason, setReason] = useState("");
+  const [closeError, setCloseError] = useState<string | null>(null);
+
+  const exportData = async () => {
+    setExporting(true);
+    try {
+      await downloadApiFile(
+        apiUrl("/api/user/data-export"),
+        `invonix-data-export-${new Date().toISOString().slice(0, 10)}.json`,
+      );
+      onExported();
+    } catch (e) {
+      onError(e instanceof Error ? e.message : "Export failed");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const closeAccount = async () => {
+    setClosing(true);
+    setCloseError(null);
+    try {
+      const res = await apiFetch(apiUrl("/api/user/close-account"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ confirm: confirmText, password, reason }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCloseError(data.error || "The account could not be closed.");
+        return;
+      }
+      clearAuthToken();
+      router.replace("/login");
+    } catch {
+      setCloseError("The account could not be closed. Please try again.");
+    } finally {
+      setClosing(false);
+    }
+  };
+
+  return (
+    <Section
+      icon={<Download className="w-4 h-4" />}
+      title="Your data"
+      description="Download a copy of your data, or close your account."
+    >
+      <div className="space-y-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-slate-600">
+            {isOwner
+              ? "A JSON file with your profile, companies, team, every document's extracted data and your activity log."
+              : "A JSON file with your profile and the documents you uploaded."}
+          </p>
+          <button
+            onClick={exportData}
+            disabled={exporting}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 transition"
+          >
+            {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+            Export my data
+          </button>
+        </div>
+
+        <div className="rounded-xl border border-red-100 bg-red-50/50 p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <p className="text-xs font-bold text-red-700">Close account</p>
+              <p className="mt-1 text-xs text-red-700/80">
+                {isOwner
+                  ? "Closes the workspace and every team member's access. Files and extracted data are deleted within 30 days; billing records are kept as tax law requires. Cancel any subscription in Billing first."
+                  : "Closes your own login. The workspace and its documents stay with the owner."}
+              </p>
+            </div>
+            {!showClose && (
+              <button
+                onClick={() => setShowClose(true)}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 transition"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Close account…
+              </button>
+            )}
+          </div>
+
+          {showClose && (
+            <div className="mt-4 space-y-3">
+              <Field label='Type "CLOSE" to confirm' htmlFor="close-confirm">
+                <input
+                  id="close-confirm"
+                  value={confirmText}
+                  onChange={(e) => setConfirmText(e.target.value)}
+                  autoComplete="off"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-200"
+                />
+              </Field>
+              <Field label="Password" htmlFor="close-password" hint="Leave blank if you sign in with Google only.">
+                <input
+                  id="close-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-200"
+                />
+              </Field>
+              <Field label="Reason (optional)" htmlFor="close-reason">
+                <input
+                  id="close-reason"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  maxLength={500}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-200"
+                />
+              </Field>
+              {closeError && (
+                <p className="flex items-start gap-1.5 text-xs font-medium text-red-700">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  {closeError}
+                </p>
+              )}
+              <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <button
+                  onClick={() => { setShowClose(false); setConfirmText(""); setPassword(""); setCloseError(null); }}
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+                >
+                  Keep my account
+                </button>
+                <button
+                  onClick={closeAccount}
+                  disabled={closing || confirmText.trim().toUpperCase() !== "CLOSE"}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 transition"
+                >
+                  {closing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  Close my account
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </Section>
   );

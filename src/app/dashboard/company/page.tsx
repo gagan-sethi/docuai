@@ -36,6 +36,9 @@ interface Company {
   email?: string;
   phone?: string;
   status: "active" | "inactive";
+  trn?: string;
+  baseCurrency?: string;
+  vatStatus?: VatStatus;
   address?: {
     line?: string;
     city?: string;
@@ -47,12 +50,17 @@ interface Company {
   updatedAt: string;
 }
 
+type VatStatus = "registered" | "not_registered" | "exempt";
+
 interface CompanyFormData {
   name: string;
   legalName: string;
   email: string;
   phone: string;
   status: "active" | "inactive";
+  trn: string;
+  baseCurrency: string;
+  vatStatus: VatStatus;
   address?: {
     line?: string;
     city?: string;
@@ -70,6 +78,9 @@ interface CompanyPayload {
   email?: string;
   phone?: string;
   status: Company["status"];
+  trn?: string;
+  baseCurrency: string;
+  vatStatus: VatStatus;
   address?: CompanyFormData["address"];
 }
 
@@ -120,6 +131,9 @@ const initialFormData: CompanyFormData = {
   email: "",
   phone: "",
   status: "active",
+  trn: "",
+  baseCurrency: "AED",
+  vatStatus: "not_registered",
   address: {
     line: "",
     city: "",
@@ -128,6 +142,73 @@ const initialFormData: CompanyFormData = {
     postalCode: "",
   },
 };
+
+const CURRENCY_OPTIONS = ["AED", "SAR", "USD", "EUR", "GBP", "INR", "OMR", "QAR", "KWD", "BHD"];
+
+/** HB-10 / R4-11: the tax details reports and VAT returns need. */
+function TaxProfileFields({
+  formData,
+  formErrors,
+  onChange,
+}: {
+  formData: CompanyFormData;
+  formErrors: Record<string, string>;
+  onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void;
+}) {
+  const field = (error?: string) =>
+    `w-full px-3 py-2 rounded-lg border ${error ? "border-red-500" : "border-slate-200"} bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all`;
+  return (
+    <div>
+      <h4 className="text-sm font-semibold text-slate-900 mb-4 flex items-center gap-2">
+        <FileText className="w-4 h-4 text-primary" />
+        Tax profile
+      </h4>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div>
+          <label htmlFor="company-vat-status" className="block text-sm font-medium text-slate-700 mb-1">
+            VAT status
+          </label>
+          <select id="company-vat-status" name="vatStatus" value={formData.vatStatus} onChange={onChange} className={field()}>
+            <option value="registered">VAT registered</option>
+            <option value="not_registered">Not registered</option>
+            <option value="exempt">Exempt</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="company-trn" className="block text-sm font-medium text-slate-700 mb-1">
+            TRN {formData.vatStatus === "registered" && <span className="text-red-500">*</span>}
+          </label>
+          <input
+            id="company-trn"
+            name="trn"
+            inputMode="numeric"
+            autoComplete="off"
+            value={formData.trn}
+            onChange={onChange}
+            className={field(formErrors.trn)}
+            placeholder="100XXXXXXXXXXXX"
+          />
+          {formErrors.trn ? (
+            <p className="text-xs text-red-500 mt-1">{formErrors.trn}</p>
+          ) : (
+            <p className="text-xs text-slate-400 mt-1">15 digits, printed on your VAT certificate</p>
+          )}
+        </div>
+        <div>
+          <label htmlFor="company-currency" className="block text-sm font-medium text-slate-700 mb-1">
+            Base currency
+          </label>
+          <select id="company-currency" name="baseCurrency" value={formData.baseCurrency} onChange={onChange} className={field(formErrors.baseCurrency)}>
+            {Array.from(new Set([formData.baseCurrency, ...CURRENCY_OPTIONS])).filter(Boolean).map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+          {formErrors.baseCurrency && <p className="text-xs text-red-500 mt-1">{formErrors.baseCurrency}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function CompaniesPage() {
   const [sidebarWidth, setSidebarWidth] = useState(260);
@@ -156,6 +237,8 @@ export default function CompaniesPage() {
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [planData, setPlanData] = useState<PlanData | null>(null);
+  // R4-12: company records belong to the workspace owner.
+  const [ownerOnly, setOwnerOnly] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -200,6 +283,12 @@ export default function CompaniesPage() {
 
       if (await handleUnauthorized(res)) return;
 
+      if (res.status === 403) {
+        setOwnerOnly(true);
+        setCompanies([]);
+        return;
+      }
+
       if (!res.ok) {
         const error = await res.json();
         throw new Error(error.error || "Failed to fetch companies");
@@ -240,6 +329,7 @@ export default function CompaniesPage() {
       const data = await res.json();
 
       setPlanData(data);
+      if (data?.viewerIsOwner === false) setOwnerOnly(true);
     } catch (error) {
       console.error("Failed to fetch plan:", error);
     }
@@ -300,6 +390,17 @@ export default function CompaniesPage() {
       errors.email = "Invalid email format";
     }
 
+    // HB-10 / R4-11: same rule as the API — a UAE TRN is 15 digits starting 100.
+    const trnDigits = formData.trn.replace(/[\s\-.]/g, "");
+    if (trnDigits && !/^100\d{12}$/.test(trnDigits)) {
+      errors.trn = "A UAE TRN is 15 digits and starts with 100";
+    } else if (formData.vatStatus === "registered" && !trnDigits) {
+      errors.trn = "A VAT-registered company needs its TRN";
+    }
+    if (!/^[A-Za-z]{3}$/.test(formData.baseCurrency)) {
+      errors.baseCurrency = "Choose the currency the books are kept in";
+    }
+
     if (formData.address?.postalCode && !/^\d{4,10}$/.test(formData.address.postalCode)) {
       errors["address.postalCode"] = "Invalid postal code format";
     }
@@ -315,6 +416,10 @@ export default function CompaniesPage() {
       email: formData.email || undefined,
       phone: formData.phone || undefined,
       status: formData.status,
+      // An empty string clears a stored TRN on edit; undefined would keep it.
+      trn: formData.trn.replace(/[\s\-.]/g, ""),
+      baseCurrency: formData.baseCurrency.toUpperCase(),
+      vatStatus: formData.vatStatus,
     };
 
     if (formData.address) {
@@ -428,6 +533,9 @@ export default function CompaniesPage() {
       email: company.email || "",
       phone: company.phone || "",
       status: company.status,
+      trn: company.trn || "",
+      baseCurrency: company.baseCurrency || "AED",
+      vatStatus: company.vatStatus || (company.trn ? "registered" : "not_registered"),
       address: {
         line: company.address?.line || "",
         city: company.address?.city || "",
@@ -483,6 +591,18 @@ export default function CompaniesPage() {
         <TopBar title="Companies" />
 
         <main className="min-w-0 flex-1 p-4 sm:p-6">
+          {ownerOnly ? (
+            <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100">
+                <Building2 className="h-6 w-6 text-slate-500" />
+              </div>
+              <h2 className="text-lg font-bold text-slate-900">Companies are managed by the workspace owner</h2>
+              <p className="mt-2 text-sm text-slate-500">
+                Ask the owner to add or change a company. To choose which company you are working in, use the
+                company selector at the top of the page.
+              </p>
+            </div>
+          ) : (
           <div className="space-y-6">
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -505,13 +625,12 @@ export default function CompaniesPage() {
               </button>
             </div>
 
-            {/* Stats Summary */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            {/* Stats Summary (UX-08: the fourth card showed the pagination count, "1 Pages") */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {[
                 { label: "Total Companies", value: stats.total, icon: Building2, color: "text-primary" },
                 { label: "Active Companies", value: stats.active, icon: CheckCircle2, color: "text-green-600" },
                 { label: "Inactive Companies", value: stats.inactive, icon: XCircle, color: "text-red-500" },
-                { label: "Pages", value: totalPages, icon: FileText, color: "text-accent" },
               ].map((s) => (
                 <div key={s.label} className="bg-white rounded-xl border border-slate-100 p-4 flex items-center gap-3 shadow-sm">
                   <div className="w-10 h-10 rounded-lg bg-slate-50 flex items-center justify-center">
@@ -721,6 +840,7 @@ export default function CompaniesPage() {
               )}
             </div>
           </div>
+          )}
         </main>
       </div>
 
@@ -846,6 +966,8 @@ export default function CompaniesPage() {
                       </div>
                     </div>
                   </div>
+
+                  <TaxProfileFields formData={formData} formErrors={formErrors} onChange={handleInputChange} />
 
                   {/* Address Information */}
                   <div>
@@ -1092,6 +1214,8 @@ export default function CompaniesPage() {
                       </div>
                     </div>
                   </div>
+
+                  <TaxProfileFields formData={formData} formErrors={formErrors} onChange={handleInputChange} />
 
                   <div>
                     <h4 className="text-sm font-semibold text-slate-900 mb-4 flex items-center gap-2">

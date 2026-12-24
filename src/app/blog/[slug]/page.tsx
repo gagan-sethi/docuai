@@ -13,6 +13,7 @@ interface BlogPostPageProps {
 }
 
 export async function generateMetadata({ params }: BlogPostPageProps): Promise<Metadata> {
+    if (!BLOG_LIVE) return { title: "Page not found – Invonix", robots: { index: false } };
     const { slug } = await params;
     const post = await getPostBySlug(slug, false); // false here since we just need basic data for metadata
     if (!post) return { title: "Post not found – Invonix Blog" };

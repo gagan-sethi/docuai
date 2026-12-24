@@ -114,10 +114,13 @@ export interface LineItem {
   id: string;
   code: string;
   description: string;
-  qty: number;
+  /** null when the document gives no quantity. */
+  qty: number | null;
   unitPrice: string;
   total: string;
   confidence: number;
+  /** Further price columns, by their heading. */
+  otherPrices?: { label: string; value: string }[];
 }
 
 export interface ProcessedDocument {
@@ -167,7 +170,27 @@ export interface ProcessedDocument {
   updatedAt: string;
   processedAt?: string;
   approvedAt?: string;
+  /** R4-14: who approved it. */
+  approvedBy?: string;
+  approvedByName?: string;
+  approvedByEmail?: string;
+  rejectedAt?: string;
+  rejectedByName?: string;
+  /** R4-03: approvals reversed so the document could be corrected. */
+  reopenHistory?: Array<{
+    reopenedAt: string;
+    reopenedBy: string;
+    reopenedByName?: string;
+    reason: string;
+    previousApprovedAt?: string;
+    previousApprovedBy?: string;
+  }>;
+  /** R3-03: invalidated record; it is in no report or export. */
+  voidedAt?: string;
+  voidReason?: string;
   error?: string;
+  /** R3-01: why processing failed. */
+  errorCode?: "provider_unavailable" | "provider_busy" | "unreadable_document" | "processing_failed";
 }
 
 // ─── API request/response types ─────────────────────────────────

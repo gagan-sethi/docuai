@@ -200,8 +200,8 @@ export default function AnalyticsPage() {
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-2">
+            <div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+              <div className="flex min-w-0 flex-1 flex-wrap items-end gap-2 sm:flex-none">
                 {analytics?.currencies && analytics.currencies.length > 0 && (
                   <div className="flex flex-col">
                     <label className="text-[11px] font-medium text-slate-500 mb-1">Currency</label>
@@ -220,23 +220,23 @@ export default function AnalyticsPage() {
                   </div>
                 )}
 
-                <div className="flex flex-col">
+                <div className="flex min-w-[8.5rem] flex-1 flex-col sm:flex-none">
                   <label className="text-[11px] font-medium text-slate-500 mb-1">From</label>
                   <input
                     type="date"
                     value={fromDate}
                     onChange={(e) => setFromDate(e.target.value)}
-                    className="h-10 px-3 text-sm border border-slate-200 rounded-xl bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    className="h-10 w-full px-3 text-sm border border-slate-200 rounded-xl bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
                   />
                 </div>
 
-                <div className="flex flex-col">
+                <div className="flex min-w-[8.5rem] flex-1 flex-col sm:flex-none">
                   <label className="text-[11px] font-medium text-slate-500 mb-1">To</label>
                   <input
                     type="date"
                     value={toDate}
                     onChange={(e) => setToDate(e.target.value)}
-                    className="h-10 px-3 text-sm border border-slate-200 rounded-xl bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    className="h-10 w-full px-3 text-sm border border-slate-200 rounded-xl bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
                   />
                 </div>
               </div>
@@ -284,7 +284,7 @@ export default function AnalyticsPage() {
                           : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
                       }`}
                     >
-                      {tb.currency}: {fmtMoney(tb.totalAmount, tb.currency)} net ({tb.documentCount} docs)
+                      {tb.currency}: {fmtMoney(tb.totalAmount, tb.currency)} net ({tb.documentCount} {tb.documentCount === 1 ? "doc" : "docs"})
                     </button>
                   ))}
                 </div>

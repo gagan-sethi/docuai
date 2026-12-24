@@ -170,10 +170,13 @@ export function AiProcessingIndicators({
     | "auto_categorized"
     | "overallConfidence"
     | "docTypeCode"
-  >;
+  > & { status?: string };
   className?: string;
 }) {
-  const accuracy = normalizeOcrAccuracy(doc.ocr_accuracy);
+  // R4-19: a failed document never had OCR run on it, so no accuracy badge
+  // (it used to show the default "OCR 95%" on extraction failures).
+  const rawAccuracy = normalizeOcrAccuracy(doc.ocr_accuracy);
+  const accuracy = doc.status === "error" || rawAccuracy === 0 ? null : rawAccuracy;
   // HB-06: `ai_verified` alone is derived from status, so a 60%-confidence
   // read with empty fields was still badged "AI Verified". Gate it on the
   // actual confidence and on the document having been classified at all.

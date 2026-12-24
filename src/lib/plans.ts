@@ -9,7 +9,7 @@
  * review). Both surfaces now derive from this module, so they cannot drift.
  */
 
-import { API_BASE_URL, apiFetch, apiUrl, getAuthToken } from "./api";
+import { API_BASE_URL, apiFetch, apiUrl, isSignedIn } from "./api";
 import { WHATSAPP_LIVE } from "./siteConfig";
 
 export type CampaignDiscount = {
@@ -392,7 +392,7 @@ export function planSignupHref(plan: DisplayPlan, isAuthenticated?: boolean): st
   const authed =
     typeof isAuthenticated === "boolean"
       ? isAuthenticated
-      : typeof window !== "undefined" && Boolean(getAuthToken());
+      : typeof window !== "undefined" && isSignedIn();
 
   if (!plan.planId) {
     return authed ? "/dashboard/billing?managePlan=true" : "/signup";
@@ -429,4 +429,17 @@ export async function loadPublicPlans(): Promise<PlansResult> {
     console.warn("Falling back to local pricing plans", err);
     return { plans: sortPlans(fallbackPlans.map(mapPlan)), source: "fallback" };
   }
+}
+
+/**
+ * N-18: plan labels are typed by admins ("Starter Plan Yearly"), and pages
+ * appended " plan" to them, giving "Starter Plan Yearly plan". This drops
+ * the word wherever it appears and adds it once at the end.
+ */
+export function formatPlanName(label: string | null | undefined): string {
+  const core = String(label ?? "")
+    .replace(/\bplan\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return `${core || "Free"} plan`;
 }

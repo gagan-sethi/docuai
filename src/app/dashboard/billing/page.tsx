@@ -41,7 +41,7 @@ import Sidebar from "@/components/dashboard/Sidebar";
 import TopBar from "@/components/dashboard/TopBar";
 import { useSidebarOffset } from "@/lib/useSidebarOffset";
 import ManagePlanModal from "@/components/dashboard/ManagePlanModal";
-import { apiFetch, apiUrl, downloadApiFile, getAuthToken, handleUnauthorized } from "@/lib/api";
+import { apiFetch, apiUrl, downloadApiFile, handleUnauthorized, openApiFile } from "@/lib/api";
 
 interface PlanInfo {
   plan: string;
@@ -53,7 +53,8 @@ interface PlanInfo {
   pagesPerMonth: number | string;
   pagesUsed: number;
   pagesRemaining: number | string;
-  pageUsagePercent: number;
+  /** N-10: the API field is pagesUsagePercent; this page read pageUsagePercent and showed 0%. */
+  pagesUsagePercent?: number;
   maxUsers?: number;
   planStartedAt?: string;
   planExpiresAt?: string | null;
@@ -420,7 +421,7 @@ export default function BillingPage() {
                       }
                     />
                     <PlanStat
-                      label="Started"
+                      label={isFree ? "Started" : "Term started"}
                       value={formatDate(plan?.planStartedAt)}
                     />
                     <PlanStat
@@ -462,7 +463,7 @@ export default function BillingPage() {
                     label="Pages"
                     used={plan?.pagesUsed ?? 0}
                     limit={plan?.pagesPerMonth ?? 0}
-                    percent={plan?.pageUsagePercent ?? 0}
+                    percent={plan?.pagesUsagePercent ?? 0}
                   />
 
                   {(plan?.usagePercent ?? 0) >= 80 && !isUnlimited && (
@@ -559,9 +560,9 @@ export default function BillingPage() {
                     Billing is managed by {plan?.ownerName || "the workspace owner"}
                   </p>
                   <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">
-                    Payment history, invoices and the renewal date are visible
-                    only to the account owner. You can still see the plan and
-                    the usage allowance for this workspace above.
+                    Payment history and invoices are visible only to the
+                    account owner. The plan, its renewal date and this
+                    workspace&apos;s usage are shown above.
                   </p>
                 </motion.div>
               ) : (
@@ -648,15 +649,15 @@ export default function BillingPage() {
                               <td className="px-5 py-3 text-right">
                                 <div className="inline-flex items-center gap-1.5">
                                   {/* Permanent / Dynamic View Link */}
-                                  <a
-                                    href={`${apiUrl(`/api/plan/invoice/${p.id}/view`)}${getAuthToken() ? `?token=${encodeURIComponent(getAuthToken()!)}` : ""}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
+                                  <button
+                                    type="button"
+                                    onClick={() => openApiFile(apiUrl(`/api/plan/invoice/${p.id}/view`)).catch(() => toast.error("We could not open this invoice. Please try again."))}
                                     title="View invoice"
+                                    aria-label="View invoice"
                                     className="p-1.5 rounded-lg text-slate-500 hover:text-primary hover:bg-primary/10 transition"
                                   >
                                     <ExternalLink className="w-3.5 h-3.5" />
-                                  </a>
+                                  </button>
 
                                   {/* Permanent PDF Download Button (never expires) */}
                                   <button
@@ -728,7 +729,7 @@ function UsageBar({
   label,
   used,
   limit,
-  percent,
+  percent: reportedPercent,
 }: {
   label: string;
   used: number;
@@ -736,6 +737,11 @@ function UsageBar({
   percent: number;
 }) {
   const isUnlimited = limit === "Unlimited";
+  // N-10: derive the share from the numbers shown beside it, so "1 / 100"
+  // can never read "(0%)" next to another bar's "(1%)".
+  const numericLimit = Number(limit);
+  const percent = !isUnlimited && numericLimit > 0 ? (used / numericLimit) * 100 : reportedPercent;
+  const percentLabel = percent > 0 && percent < 1 ? "<1" : percent.toFixed(0);
   const tone =
     percent >= 90
       ? "from-red-500 to-rose-500"
@@ -751,7 +757,7 @@ function UsageBar({
           {" / "}
           {isUnlimited ? "∞" : Number(limit).toLocaleString()}
           {!isUnlimited && (
-            <span className="ml-2 text-[11px] text-slate-400">({percent.toFixed(0)}%)</span>
+            <span className="ml-2 text-[11px] text-slate-400">({percentLabel}%)</span>
           )}
         </span>
       </div>

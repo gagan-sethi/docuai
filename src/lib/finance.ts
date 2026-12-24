@@ -558,7 +558,10 @@ export interface FinancialTotals {
   expenses: number;
   netProfit: number;
   vatCollected: number;
+  /** Reclaimable input VAT: suppliers with a valid UAE TRN (R4-04). */
   vatPaid: number;
+  /** R4-04: input VAT that cannot be reclaimed (foreign supplier or no TRN). */
+  vatNotReclaimable?: number;
   vatPayable: number;
   salesCount: number;
   expenseCount: number;
@@ -816,20 +819,14 @@ export function formatCompactMoney(
 
   const abs = Math.abs(amount);
 
-  const truncate = (num: number) =>
-    Math.trunc(num * 10) / 10;
-
-  let formatted = "";
-
-  if (abs >= 1_000_000_000) {
-    formatted = `${truncate(abs / 1_000_000_000)}B`;
-  } else if (abs >= 1_000_000) {
-    formatted = `${truncate(abs / 1_000_000)}M`;
-  } else if (abs >= 1_000) {
-    formatted = `${truncate(abs / 1_000)}K`;
-  } else {
-    formatted = abs.toFixed(2);
-  }
+  // R4-16: round to one decimal (4,495 → "4.5K", not the truncated "4.4K").
+  // The thresholds sit where rounding would otherwise print "1000.0K".
+  const oneDecimal = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
+  let formatted: string;
+  if (abs >= 999_950_000) formatted = `${oneDecimal(abs / 1_000_000_000)}B`;
+  else if (abs >= 999_950) formatted = `${oneDecimal(abs / 1_000_000)}M`;
+  else if (abs >= 1_000) formatted = `${oneDecimal(abs / 1_000)}K`;
+  else formatted = abs.toFixed(2);
 
   // Remove trailing .0
   formatted = formatted.replace(/\.0([KMB])$/, "$1");

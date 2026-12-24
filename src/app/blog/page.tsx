@@ -8,7 +8,7 @@ import { notFound } from "next/navigation";
 import { getPosts, getCategories } from "@/lib/wordpress";
 import { BLOG_LIVE } from "@/lib/siteConfig";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = !BLOG_LIVE ? { title: "Page not found – Invonix", robots: { index: false } } : {
   title: "Blog – Invonix | Finance Automation Insights",
   description:
     "Expert insights on AI-powered finance automation, invoice processing, VAT compliance, and accounting efficiency.",

@@ -394,7 +394,7 @@ export default function DashboardPage() {
     const fetchData = async () => {
       try {
         const [docRes, actRes, planRes, insightsRes, notifRes] = await Promise.all([
-          apiFetch(apiUrl("/api/documents?limit=1000"), { credentials: "include" }),
+          apiFetch(apiUrl("/api/documents?limit=6"), { credentials: "include" }),
           apiFetch(apiUrl("/api/activities?limit=5"), { credentials: "include" }),
           apiFetch(apiUrl("/api/plan"), { credentials: "include" }),
           apiFetch(apiUrl("/api/finance/insights?limit=1000"), { credentials: "include" }),
@@ -985,7 +985,7 @@ export default function DashboardPage() {
           >
             <AiInsightsWidget
               insights={aiInsights}
-              docsCount={apiDocs.length}
+              docsCount={apiStats?.total ?? apiDocs.length}
               loading={insightsLoading}
               error={insightsError}
             />

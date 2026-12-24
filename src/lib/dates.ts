@@ -25,6 +25,15 @@ export function formatShortDate(value: Date | string | number, fallback = "—")
   return `${day} ${MONTH_ABBREVIATIONS[date.getMonth()]} ${date.getFullYear()}`;
 }
 
+/** "01 Sep 2026, 14:05" (N-16: in place of the US-style toLocaleString()). */
+export function formatShortDateTime(value: Date | string | number, fallback = "—"): string {
+  const date = toDate(value);
+  if (!date) return fallback;
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  return `${formatShortDate(date)}, ${hh}:${mm}`;
+}
+
 /** "01 Sep" */
 export function formatDayMonth(value: Date | string | number, fallback = "—"): string {
   const date = toDate(value);
