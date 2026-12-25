@@ -34,7 +34,9 @@ export default function RootLayout({
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim();
 
   return (
-    <html lang="en" className={`${inter.variable} h-full antialiased`}>
+    // The data attribute makes page changes jump straight to the top, while links
+    // within a page still scroll smoothly (see scroll-behavior in globals.css).
+    <html lang="en" data-scroll-behavior="smooth" className={`${inter.variable} h-full antialiased`}>
       <body
         className="min-h-full flex flex-col bg-white text-foreground"
         suppressHydrationWarning
