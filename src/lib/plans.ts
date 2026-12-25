@@ -234,6 +234,21 @@ export function cleanFeature(feature: string): string {
     .replace(/\s+/g, " ");
 }
 
+/**
+ * The plan's document limit as a sentence, for checkout. Undefined when the
+ * plan does not state one, so callers can leave the line out instead of
+ * promising something the plan may not include.
+ */
+export function documentAllowance(plan: PlanOption): string | undefined {
+  const limit = plan.documentsPerMonth;
+  if (typeof limit === "string" && limit.toLowerCase() === "unlimited") {
+    return "Unlimited documents";
+  }
+  const count = toNumber(limit);
+  if (count === undefined) return undefined;
+  return `Up to ${formatNumber(count)} document${count === 1 ? "" : "s"} per month`;
+}
+
 /** Every feature on the plan, quota lines removed, deduplicated. */
 export function getAllFeatures(plan: PlanOption): string[] {
   const rawFeatures = Array.isArray(plan.features)

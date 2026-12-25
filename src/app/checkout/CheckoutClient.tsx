@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import StripeWrapper from "./StripeWrapper";
 import CheckoutForm from "./CheckoutForm";
 import { apiFetch, apiUrl } from "@/lib/api";
+import { summarisePlan } from "@/lib/checkoutSummary";
+import { loadPublicPlans, type DisplayPlan } from "@/lib/plans";
 import BrandLogo from "@/components/BrandLogo";
 import { toast } from "react-toastify";
 
@@ -95,6 +97,19 @@ export default function CheckoutClient() {
   const [amount, setAmount] = useState<number>(0);
   const [loadingInit, setLoadingInit] = useState(true);
   const [interval, setInterval] = useState<string>("month");
+  const [plan, setPlan] = useState<DisplayPlan>();
+
+  // The plan details shown beside the payment form.
+  useEffect(() => {
+    if (!planId) return;
+    let cancelled = false;
+    loadPublicPlans().then(({ plans }) => {
+      if (!cancelled) setPlan(plans.find((candidate) => candidate.planId === planId));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [planId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -259,7 +274,10 @@ export default function CheckoutClient() {
 
   return (
     <StripeWrapper clientSecret={clientSecret}>
-      <CheckoutForm amount={amount} interval={interval} />
+      <CheckoutForm
+        amount={amount}
+        summary={{ includes: [], ...(plan && summarisePlan(plan)), interval }}
+      />
     </StripeWrapper>
   );
 }
