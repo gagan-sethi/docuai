@@ -326,11 +326,7 @@ function LoginPageContent() {
       >
         {/* Mobile logo */}
         <div className="lg:hidden flex items-center gap-2.5 mb-10">
-          <BrandLogo
-            priority
-            className="h-11 w-[176px]"
-            imageClassName="h-full w-full"
-          />
+          <BrandLogo preload />
         </div>
 
         {/* Header */}

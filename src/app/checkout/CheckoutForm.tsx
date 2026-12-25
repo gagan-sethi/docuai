@@ -102,10 +102,7 @@ export default function CheckoutForm({ amount, interval }: { amount: number, int
 
         <div className="relative z-10">
           <div className="mb-12">
-            <BrandLogo
-              className="h-12 w-[190px] rounded-xl bg-white px-3 py-1.5 shadow-xl shadow-black/20"
-              imageClassName="h-full w-full"
-            />
+            <BrandLogo variant="wordmarkOnDark" className="w-[184px]" />
           </div>
 
           <h2 className="text-3xl font-bold mb-2 leading-tight">
@@ -165,10 +162,7 @@ export default function CheckoutForm({ amount, interval }: { amount: number, int
         <div className="w-full max-w-md">
           {/* Mobile logo */}
           <div className="flex items-center gap-2 mb-8 lg:hidden">
-            <BrandLogo
-              className="h-11 w-[176px]"
-              imageClassName="h-full w-full"
-            />
+            <BrandLogo />
           </div>
 
           <h1 className="text-2xl font-bold text-gray-900 mb-1">Checkout</h1>

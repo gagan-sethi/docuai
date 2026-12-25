@@ -49,10 +49,7 @@ export default function FailedPage() {
 
       <div className="relative z-10 text-center max-w-md w-full">
         <div className="flex items-center justify-center mb-10">
-          <BrandLogo
-            className="h-12 w-[190px] rounded-xl bg-white px-3 py-1.5 shadow-xl shadow-black/20"
-            imageClassName="h-full w-full"
-          />
+          <BrandLogo variant="wordmarkOnDark" className="w-[184px]" />
         </div>
 
         {/* Animated X circle */}

@@ -30,10 +30,7 @@ export default function AuthLayout({
         <div className="relative flex-1 flex flex-col justify-between p-10 xl:p-12">
           {/* Logo */}
           <Link href="/" className="flex items-center gap-2.5">
-            <BrandLogo
-              className="h-11 w-[178px] rounded-xl bg-white px-2.5 py-1.5 shadow-xl shadow-black/20"
-              imageClassName="h-full w-full"
-            />
+            <BrandLogo variant="wordmarkOnDark" className="w-[184px]" />
           </Link>
 
           {/* Main content */}

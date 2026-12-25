@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   UserCheck,
 } from "lucide-react";
+import SectionHeading from "@/components/SectionHeading";
 
 /**
  * This section used to animate counters up to "500+ businesses",
@@ -61,50 +62,39 @@ const capabilities = [
 
 export default function Stats() {
   return (
-    <section className="relative py-20 lg:py-28">
-      <div className="absolute inset-0 bg-gradient-to-r from-primary/[0.03] via-transparent to-secondary/[0.03]" />
+    <section className="bg-white py-16 lg:py-24">
+      <div className="mx-auto grid max-w-7xl gap-10 px-5 sm:px-6 lg:grid-cols-[5fr_7fr] lg:gap-20 lg:px-8">
+        <div>
+          <SectionHeading
+            className="lg:sticky lg:top-32"
+            label="What Invonix Does"
+            title="Built for the way finance documents actually arrive"
+          >
+            Mixed formats, mixed suppliers, mixed currencies — captured, checked by a person, and exported in a shape
+            your accountant can use.
+          </SectionHeading>
+        </div>
 
-      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-100px" }}
-          transition={{ duration: 0.6 }}
-          className="mx-auto mb-12 max-w-3xl text-center"
-        >
-          <span className="mb-3 inline-block text-sm font-semibold uppercase tracking-wide text-primary">
-            What Invonix Does
-          </span>
-          <h2 className="text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
-            Built for the way finance documents actually arrive
-          </h2>
-          <p className="mt-5 text-lg leading-relaxed text-muted">
-            Mixed formats, mixed suppliers, mixed currencies — captured,
-            checked by a person, and exported in a shape your accountant can
-            use.
-          </p>
-        </motion.div>
-
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {capabilities.map((item, i) => (
-            <motion.div
+        <ul className="border-t border-slate-200">
+          {capabilities.map((item) => (
+            <motion.li
               key={item.title}
               initial={{ opacity: 0, y: 24 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.45, delay: i * 0.06 }}
-              className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100 transition-shadow hover:shadow-md"
+              viewport={{ once: true, margin: "-40px" }}
+              transition={{ duration: 0.5, ease: "easeOut" }}
+              className="group grid grid-cols-[auto_1fr] gap-x-5 border-b border-slate-200 py-6"
             >
-              <span className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <item.icon className="h-5 w-5" />
-              </span>
-              <h3 className="text-base font-bold text-slate-900">{item.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                {item.description}
-              </p>
-            </motion.div>
+              <item.icon strokeWidth={1.6} className="mt-0.5 h-7 w-7 text-primary" />
+              <div>
+                <h3 className="text-xl font-bold text-slate-900">
+                  <span className="highlight-sweep group-hover:[background-size:100%_100%]">{item.title}</span>
+                </h3>
+                <p className="mt-1.5 leading-relaxed text-slate-600">{item.description}</p>
+              </div>
+            </motion.li>
           ))}
-        </div>
+        </ul>
       </div>
     </section>
   );

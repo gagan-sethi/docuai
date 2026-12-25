@@ -1,8 +1,8 @@
 "use client";
 
 import { Mail, MapPin } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
+import BrandLogo from "@/components/BrandLogo";
 import {
   BLOG_LIVE,
   COMPANY_CITY,
@@ -64,13 +64,7 @@ export default function Footer() {
           {/* Brand */}
           <div className="col-span-2">
             <Link href="/" aria-label="Invonix home" className="mb-6 inline-block">
-              <Image
-                src="/brand/invonix-wordmark-light.png"
-                alt="Invonix"
-                width={397}
-                height={87}
-                className="h-auto w-[184px]"
-              />
+              <BrandLogo variant="wordmarkOnDark" className="w-[184px]" />
             </Link>
             <p className="mb-6 max-w-xs text-sm leading-relaxed text-slate-400">
               Invonix — from documents to financial intelligence. Turn invoices,

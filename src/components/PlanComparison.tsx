@@ -101,7 +101,7 @@ function CellValue({ value }: { value: boolean | string }) {
       <X className="mx-auto h-4 w-4 text-slate-300" aria-label="Not included" />
     );
   }
-  return <span className="text-sm font-medium text-slate-700">{value}</span>;
+  return <span className="text-[15px] font-semibold tabular-nums text-slate-900">{value}</span>;
 }
 
 export default function PlanComparison() {
@@ -122,7 +122,7 @@ export default function PlanComparison() {
 
   if (loading) {
     return (
-      <section className="bg-slate-50/50 py-20">
+      <section className="bg-white py-16 lg:py-24">
         <div className="flex items-center justify-center">
           <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
         </div>
@@ -136,18 +136,18 @@ export default function PlanComparison() {
   const sections = buildRows(plans);
 
   return (
-    <section className="bg-slate-50/50 py-20">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+    <section className="bg-white py-16 lg:py-24">
+      <div className="mx-auto max-w-7xl px-5 sm:px-6 lg:px-8">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
-          className="mb-12 text-center"
+          className="mb-8"
         >
-          <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+          <h2 className="text-3xl font-extrabold tracking-[-0.03em] text-slate-900 sm:text-4xl">
             Compare all features
           </h2>
-          <p className="mt-3 text-muted">
+          <p className="mt-3 text-lg text-slate-600">
             Every plan you can buy today, with the limits and features it grants.
           </p>
         </motion.div>
@@ -156,24 +156,20 @@ export default function PlanComparison() {
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
-          className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-lg shadow-slate-100"
+          className="overflow-hidden rounded-lg border border-slate-200 bg-white"
         >
           {/* M-02: the table scrolls inside its own container instead of
               pushing the page wider than the screen. */}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px]">
               <thead>
-                <tr className="border-b border-slate-100">
-                  <th className="w-[34%] px-5 py-5 text-left text-sm font-semibold text-slate-600">
+                <tr className="bg-primary-dark">
+                  <th className="w-[34%] px-5 py-5 text-left font-semibold text-white">
                     Feature
                   </th>
                   {plans.map((plan) => (
                     <th key={plan.key} className="px-4 py-5 text-center">
-                      <span
-                        className={`text-sm font-bold ${
-                          plan.popular ? "text-primary" : "text-slate-600"
-                        }`}
-                      >
+                      <span className={`font-bold ${plan.popular ? "text-[#ffe14d]" : "text-white"}`}>
                         {plan.displayName}
                       </span>
                     </th>
@@ -186,7 +182,7 @@ export default function PlanComparison() {
                     <tr>
                       <td
                         colSpan={plans.length + 1}
-                        className="bg-slate-50 px-5 py-3 text-xs font-bold uppercase tracking-wider text-slate-700"
+                        className="bg-slate-50 px-5 py-3 text-base font-bold text-slate-900"
                       >
                         {section.category}
                       </td>
@@ -194,16 +190,16 @@ export default function PlanComparison() {
                     {section.rows.map((row) => (
                       <tr
                         key={`${section.category}-${row.name}`}
-                        className="border-b border-slate-50 transition-colors hover:bg-slate-50/50"
+                        className="border-b border-slate-200 transition-colors last:border-0 hover:bg-primary/5"
                       >
-                        <td className="px-5 py-3.5 text-sm text-slate-700">
+                        <td className="px-5 py-3.5 text-[15px] text-slate-700">
                           {row.name}
                         </td>
                         {row.values.map((value, i) => (
                           <td
                             key={plans[i].key}
                             className={`px-4 py-3.5 text-center ${
-                              plans[i].popular ? "bg-primary/[0.02]" : ""
+                              plans[i].popular ? "bg-primary/5" : ""
                             }`}
                           >
                             <CellValue value={value} />

@@ -291,11 +291,7 @@ export default function Sidebar() {
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9 }}
               >
-                <BrandLogo
-                  compact
-                  className="h-9 w-9 rounded-lg bg-white p-1 shadow-lg shadow-primary/20"
-                  imageClassName="h-full w-full"
-                />
+                <BrandLogo variant="markOnDark" className="w-9" />
               </motion.span>
             ) : (
               <motion.span
@@ -305,10 +301,7 @@ export default function Sidebar() {
                 exit={{ opacity: 0, width: 0 }}
                 className="overflow-hidden"
               >
-                <BrandLogo
-                  className="h-9 w-[150px] rounded-lg bg-white px-2 py-1 shadow-lg shadow-primary/20"
-                  imageClassName="h-full w-full"
-                />
+                <BrandLogo variant="wordmarkOnDark" className="w-[144px]" />
               </motion.span>
             )}
           </AnimatePresence>

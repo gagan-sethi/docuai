@@ -1,3 +1,4 @@
+import MotionProvider from "@/components/MotionProvider";
 import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
 import Features from "@/components/Features";
@@ -15,7 +16,7 @@ import { PARTNER_PROGRAM_LIVE } from "@/lib/siteConfig";
 
 export default function Home() {
   return (
-    <>
+    <MotionProvider>
       <Navbar />
       <main className="flex-1">
         <Hero />
@@ -34,6 +35,6 @@ export default function Home() {
         <CTA />
       </main>
       <Footer />
-    </>
+    </MotionProvider>
   );
 }
