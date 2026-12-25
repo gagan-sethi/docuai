@@ -47,10 +47,10 @@ export default function Navbar() {
   }, []);
 
   return (
-    <motion.header
-      initial={{ y: -90 }}
-      animate={{ y: 0 }}
-      transition={{ duration: 0.5, ease: "easeOut" }}
+    // Must not start off-screen: on navigation Next.js scrolls a new page into
+    // view if any top-level element is above the viewport, and a header sliding
+    // in from the top sent visitors to the footer.
+    <header
       className={`fixed inset-x-0 top-0 z-50 transition-[background-color,box-shadow] duration-300 ${
         scrolled || isOpen
           ? "bg-white shadow-[0_1px_0_#e2e8f0,0_12px_32px_-18px_rgba(8,47,115,0.35)]"
@@ -160,6 +160,6 @@ export default function Navbar() {
           </motion.div>
         )}
       </AnimatePresence>
-    </motion.header>
+    </header>
   );
 }
