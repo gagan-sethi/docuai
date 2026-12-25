@@ -3,11 +3,11 @@
 import { useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
+import SectionHeading from "@/components/SectionHeading";
 import {
   Upload,
   FileText,
   Info,
-  Sparkles,
   CheckCircle2,
   Download,
   X,
@@ -103,46 +103,20 @@ export default function DemoSection() {
   };
 
   return (
-    <section id="demo" className="relative py-24 lg:py-32">
-      <div className="absolute inset-0 bg-gradient-to-b from-white via-primary/[0.02] to-white" />
-
-      <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Section Header */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-100px" }}
-          transition={{ duration: 0.6 }}
-          className="text-center max-w-3xl mx-auto mb-16"
+    <section id="demo" className="scroll-mt-16 bg-white py-16 lg:scroll-mt-20 lg:py-24">
+      <div className="mx-auto max-w-7xl px-5 sm:px-6 lg:px-8">
+        <SectionHeading
+          split
+          label="Sample Output"
+          title={
+            <>
+              What an extraction <span className="gradient-text">looks like</span>
+            </>
+          }
         >
-          <span className="inline-block text-sm font-semibold text-primary tracking-wide uppercase mb-3">
-            Sample Output
-          </span>
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight">
-            What an extraction{" "}
-            <span className="gradient-text">looks like</span>
-          </h2>
-          <p className="mt-5 text-lg text-muted leading-relaxed">
-            A walkthrough of the fields Invonix returns for a typical supplier
-            invoice: document type, supplier, VAT and line items, each with a
-            confidence score.
-          </p>
-          <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-slate-500">
-            <Info
-              className="mr-1.5 inline-block h-4 w-4 -translate-y-px text-slate-400"
-              aria-hidden
-            />
-            Nothing you drop here is uploaded — the result below is always the
-            same sample invoice.{" "}
-            <Link
-              href="/signup"
-              className="font-medium text-primary underline-offset-2 hover:underline"
-            >
-              Create a free account
-            </Link>{" "}
-            to process your own documents.
-          </p>
-        </motion.div>
+          A walkthrough of the fields Invonix returns for a typical supplier invoice: document type, supplier, VAT and
+          line items, each with a confidence score.
+        </SectionHeading>
 
         {/* Demo Card */}
         <motion.div
@@ -150,35 +124,24 @@ export default function DemoSection() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.6 }}
-          className="relative"
+          className="mt-10 lg:mt-14"
         >
-          <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-secondary/10 to-accent/10 rounded-3xl blur-2xl scale-105" />
-
-          <div className="relative bg-white rounded-3xl shadow-2xl shadow-slate-200/60 border border-slate-100 overflow-hidden">
+          <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-[0_30px_60px_-30px_rgba(8,47,115,0.35)]">
             {/* Top bar */}
-            <div className="flex items-center justify-between px-6 py-4 bg-slate-50/80 border-b border-slate-100">
-              <div className="flex items-center gap-3">
-                <div className="flex gap-1.5">
-                  <div className="w-3 h-3 rounded-full bg-red-400" />
-                  <div className="w-3 h-3 rounded-full bg-yellow-400" />
-                  <div className="w-3 h-3 rounded-full bg-green-400" />
-                </div>
-                <span className="text-xs font-medium text-slate-400">
-                  Invonix — sample extraction
-                </span>
-              </div>
+            <div className="flex min-h-[52px] items-center justify-between bg-primary-dark px-5 text-white sm:px-7">
+              <span className="text-[15px] font-semibold">Invonix — sample extraction</span>
               {state !== "idle" && (
                 <button
                   onClick={reset}
-                  className="text-xs text-muted hover:text-slate-700 flex items-center gap-1"
+                  className="flex items-center gap-1.5 py-2 text-sm font-medium text-slate-200 hover:text-white"
                 >
-                  <X className="w-3 h-3" />
+                  <X className="h-4 w-4" />
                   Reset
                 </button>
               )}
             </div>
 
-            <div className="p-8 lg:p-12">
+            <div className="p-5 sm:p-7 lg:p-10">
               <AnimatePresence mode="wait">
                 {/* IDLE STATE — Upload zone */}
                 {state === "idle" && (
@@ -189,7 +152,7 @@ export default function DemoSection() {
                     exit={{ opacity: 0, scale: 0.95 }}
                   >
                     <div
-                      className={`drop-zone rounded-2xl p-12 text-center cursor-pointer transition-all ${
+                      className={`drop-zone flex cursor-pointer flex-col gap-6 rounded-md bg-slate-50 p-6 sm:p-10 lg:flex-row lg:items-center ${
                         dragActive ? "active" : ""
                       }`}
                       onDragOver={(e) => {
@@ -209,21 +172,19 @@ export default function DemoSection() {
                         accept=".pdf,.jpg,.jpeg,.png"
                         onChange={handleFileSelect}
                       />
-                      <div className="w-20 h-20 mx-auto mb-6 rounded-2xl bg-gradient-to-br from-primary/10 to-secondary/10 flex items-center justify-center">
-                        <Upload className="w-10 h-10 text-primary" />
+                      <Upload strokeWidth={1.5} className="h-12 w-12 shrink-0 text-primary" />
+                      <div className="flex-1">
+                        <p className="text-2xl font-bold tracking-[-0.02em] text-slate-900">
+                          Preview the extraction walkthrough
+                        </p>
+                        <p className="mt-1 text-slate-600">Drop a file or use the sample below</p>
                       </div>
-                      <p className="text-lg font-semibold text-slate-700">
-                        Preview the extraction walkthrough
-                      </p>
-                      <p className="text-sm text-muted mt-2">
-                        Drop a file or use the sample below
-                      </p>
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           simulateProcessing();
                         }}
-                        className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-primary bg-primary/5 rounded-xl hover:bg-primary/10 transition-colors"
+                        className="inline-flex h-14 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-5 font-semibold sm:px-7 text-white transition-colors hover:bg-primary-dark"
                       >
                         <FileText className="w-4 h-4" />
                         Show the sample result
@@ -241,12 +202,7 @@ export default function DemoSection() {
                     exit={{ opacity: 0, scale: 0.95 }}
                     className="text-center py-12"
                   >
-                    <div className="relative w-24 h-24 mx-auto mb-8">
-                      <div className="absolute inset-0 rounded-full bg-gradient-to-br from-primary/20 to-secondary/20 animate-ping" />
-                      <div className="relative w-24 h-24 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
-                        <Loader2 className="w-10 h-10 text-white animate-spin" />
-                      </div>
-                    </div>
+                    <Loader2 strokeWidth={1.5} className="mx-auto mb-6 h-12 w-12 animate-spin text-primary" />
                     <h3 className="text-xl font-bold text-slate-800">
                       {state === "uploading"
                         ? "Opening the sample..."
@@ -259,14 +215,14 @@ export default function DemoSection() {
                     </p>
                     {/* Progress bar */}
                     <div className="max-w-md mx-auto mt-8">
-                      <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                      <div className="h-1.5 overflow-hidden bg-slate-100">
                         <motion.div
                           initial={{ width: "0%" }}
                           animate={{
                             width: state === "uploading" ? "40%" : "90%",
                           }}
                           transition={{ duration: 2, ease: "easeInOut" }}
-                          className="h-full bg-gradient-to-r from-primary to-secondary rounded-full"
+                          className="h-full bg-primary"
                         />
                       </div>
                     </div>
@@ -283,18 +239,9 @@ export default function DemoSection() {
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
                             transition={{ delay: i * 0.3 }}
-                            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted px-3 py-1.5 bg-slate-50 rounded-full"
+                            className="inline-flex items-center gap-1.5 px-2 text-sm font-medium text-slate-700"
                           >
-                            <motion.span
-                              animate={{ rotate: 360 }}
-                              transition={{
-                                repeat: Infinity,
-                                duration: 1,
-                                ease: "linear",
-                              }}
-                            >
-                              <Sparkles className="w-3 h-3 text-primary" />
-                            </motion.span>
+                            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                             {label}
                           </motion.span>
                         ))}
@@ -313,11 +260,9 @@ export default function DemoSection() {
                   >
                     {/* Success header */}
                     <div className="flex items-center gap-3 mb-8">
-                      <div className="w-10 h-10 rounded-xl bg-success/10 flex items-center justify-center">
-                        <CheckCircle2 className="w-6 h-6 text-success" />
-                      </div>
+                      <CheckCircle2 className="h-8 w-8 shrink-0 text-emerald-600" />
                       <div>
-                        <h3 className="text-lg font-bold text-slate-800">
+                        <h3 className="text-2xl font-bold tracking-[-0.02em] text-slate-900">
                           Sample extraction result
                         </h3>
                         <p className="text-sm text-muted">
@@ -326,29 +271,29 @@ export default function DemoSection() {
                       </div>
                     </div>
 
-                    <div className="grid lg:grid-cols-2 gap-8">
+                    <div className="grid gap-8 [&>*]:min-w-0 lg:grid-cols-2 lg:gap-12">
                       {/* Extracted fields */}
                       <div>
-                        <h4 className="text-sm font-semibold text-slate-600 mb-4 uppercase tracking-wide">
+                        <h4 className="mb-3 text-base font-bold text-slate-900">
                           Document Fields
                         </h4>
-                        <div className="space-y-2">
+                        <div className="border-t border-slate-200">
                           {sampleData.map((row, i) => (
                             <motion.div
                               key={row.field}
                               initial={{ opacity: 0, x: -20 }}
                               animate={{ opacity: 1, x: 0 }}
                               transition={{ delay: i * 0.08 }}
-                              className="flex items-center justify-between py-2.5 px-4 rounded-xl bg-slate-50/80 hover:bg-primary/5 transition-colors"
+                              className="flex items-center justify-between gap-4 border-b border-slate-200 py-3"
                             >
                               <span className="text-sm text-muted">
                                 {row.field}
                               </span>
-                              <div className="flex items-center gap-2">
-                                <span className="text-sm font-semibold text-slate-800">
+                              <div className="flex items-center gap-2 text-right">
+                                <span className="text-[15px] font-semibold text-slate-800">
                                   {row.value}
                                 </span>
-                                <span className="text-[10px] font-semibold text-success bg-success/10 px-2 py-0.5 rounded-full">
+                                <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-900">
                                   {row.confidence}%
                                 </span>
                               </div>
@@ -359,23 +304,23 @@ export default function DemoSection() {
 
                       {/* Line items table */}
                       <div>
-                        <h4 className="text-sm font-semibold text-slate-600 mb-4 uppercase tracking-wide">
+                        <h4 className="mb-3 text-base font-bold text-slate-900">
                           Line Items
                         </h4>
-                        <div className="overflow-hidden rounded-xl border border-slate-100">
+                        <div className="overflow-x-auto rounded-md border border-slate-200">
                           <table className="w-full text-sm">
                             <thead>
                               <tr className="bg-slate-50">
-                                <th className="px-3 py-2.5 text-left font-semibold text-slate-600 text-xs">
+                                <th className="px-3 py-2.5 text-left font-semibold text-slate-600 text-sm">
                                   Code
                                 </th>
-                                <th className="px-3 py-2.5 text-left font-semibold text-slate-600 text-xs">
+                                <th className="px-3 py-2.5 text-left font-semibold text-slate-600 text-sm">
                                   Item
                                 </th>
-                                <th className="px-3 py-2.5 text-center font-semibold text-slate-600 text-xs">
+                                <th className="px-3 py-2.5 text-center font-semibold text-slate-600 text-sm">
                                   Qty
                                 </th>
-                                <th className="px-3 py-2.5 text-right font-semibold text-slate-600 text-xs">
+                                <th className="px-3 py-2.5 text-right font-semibold text-slate-600 text-sm">
                                   Total
                                 </th>
                               </tr>
@@ -389,16 +334,16 @@ export default function DemoSection() {
                                   transition={{ delay: 0.3 + i * 0.1 }}
                                   className="hover:bg-primary/[0.02] transition-colors"
                                 >
-                                  <td className="px-3 py-2.5 font-mono text-xs text-muted">
+                                  <td className="px-3 py-2.5 font-mono text-sm text-muted">
                                     {item.code}
                                   </td>
-                                  <td className="px-3 py-2.5 font-medium text-slate-700 text-xs">
+                                  <td className="px-3 py-2.5 font-medium text-slate-700 text-sm">
                                     {item.name}
                                   </td>
-                                  <td className="px-3 py-2.5 text-center text-xs">
+                                  <td className="px-3 py-2.5 text-center text-sm">
                                     {item.qty}
                                   </td>
-                                  <td className="px-3 py-2.5 text-right font-semibold text-slate-800 text-xs">
+                                  <td className="px-3 py-2.5 text-right font-semibold text-slate-800 text-sm">
                                     {item.total}
                                   </td>
                                 </motion.tr>
@@ -408,33 +353,33 @@ export default function DemoSection() {
                               <tr className="bg-slate-50/60">
                                 <td
                                   colSpan={3}
-                                  className="px-3 py-2 text-right font-medium text-slate-500 text-xs"
+                                  className="px-3 py-2 text-right font-medium text-slate-500 text-sm"
                                 >
                                   Subtotal
                                 </td>
-                                <td className="px-3 py-2 text-right font-semibold text-slate-700 text-xs tabular-nums">
+                                <td className="px-3 py-2 text-right font-semibold text-slate-700  tabular-nums">
                                   {formatSampleMoney(sampleSubtotal)}
                                 </td>
                               </tr>
                               <tr className="bg-slate-50/60">
                                 <td
                                   colSpan={3}
-                                  className="px-3 py-2 text-right font-medium text-slate-500 text-xs"
+                                  className="px-3 py-2 text-right font-medium text-slate-500 text-sm"
                                 >
                                   VAT 5%
                                 </td>
-                                <td className="px-3 py-2 text-right font-semibold text-slate-700 text-xs tabular-nums">
+                                <td className="px-3 py-2 text-right font-semibold text-slate-700  tabular-nums">
                                   {formatSampleMoney(sampleVat)}
                                 </td>
                               </tr>
                               <tr className="bg-slate-50">
                                 <td
                                   colSpan={3}
-                                  className="px-3 py-2.5 text-right font-semibold text-slate-600 text-xs"
+                                  className="px-3 py-2.5 text-right font-semibold text-slate-600 text-sm"
                                 >
                                   Grand Total
                                 </td>
-                                <td className="px-3 py-2.5 text-right font-bold text-primary text-sm tabular-nums">
+                                <td className="px-3 py-2.5 text-right font-bold text-primary text-base tabular-nums">
                                   {formatSampleMoney(sampleGrandTotal)}
                                 </td>
                               </tr>
@@ -448,7 +393,7 @@ export default function DemoSection() {
                     <div className="flex flex-wrap items-center gap-3 mt-8 pt-6 border-t border-slate-100">
                       <Link
                         href="/signup"
-                        className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-primary to-primary-dark rounded-xl shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all hover:scale-105"
+                        className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-md bg-primary text-white transition-colors hover:bg-primary-dark"
                       >
                         <Download className="w-4 h-4" />
                         Run this on your own documents
@@ -459,7 +404,7 @@ export default function DemoSection() {
                       >
                         Replay the walkthrough
                       </button>
-                      <p className="w-full text-xs text-slate-400 sm:w-auto">
+                      <p className="w-full text-sm text-slate-500 sm:w-auto">
                         Excel and CSV export are available inside the product.
                       </p>
                     </div>
@@ -469,6 +414,15 @@ export default function DemoSection() {
             </div>
           </div>
         </motion.div>
+
+        <p className="mt-5 text-[15px] leading-relaxed text-slate-600">
+          <Info className="mr-1.5 inline-block h-4 w-4 -translate-y-px" aria-hidden />
+          Nothing you drop here is uploaded — the result is always the same sample invoice.{" "}
+          <Link href="/signup" className="font-semibold text-primary underline-offset-2 hover:underline">
+            Create a free account
+          </Link>{" "}
+          to process your own documents.
+        </p>
       </div>
     </section>
   );

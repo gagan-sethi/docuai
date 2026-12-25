@@ -63,6 +63,21 @@ body {
   background-clip: text;
 }
 
+/* Yellow marker drawn left to right behind text, as on the homepage invoice.
+   Set background-size to 100% 100% to draw it. Layered so utilities win. */
+@layer components {
+  .highlight-sweep {
+    background-image: linear-gradient(#ffe14d, #ffe14d);
+    background-repeat: no-repeat;
+    background-size: 0% 100%;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+    padding-inline: 0.1em;
+    margin-inline: -0.04em;
+    transition: background-size 0.35s ease-out;
+  }
+}
+
 /* Glass effect */
 .glass {
   background: rgba(255, 255, 255, 0.7);

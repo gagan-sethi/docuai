@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { ArrowRight, Upload, Sparkles, MessageCircle } from "lucide-react";
+import { ArrowRight, MessageCircle, Upload } from "lucide-react";
 import Link from "next/link";
 import {
   PRIMARY_CTA_LABEL,
@@ -9,65 +9,63 @@ import {
   WHATSAPP_LIVE,
 } from "@/lib/siteConfig";
 
+const secondaryButton =
+  "inline-flex h-14 items-center justify-center gap-2 rounded-md border border-white/50 px-7 text-base font-semibold text-white transition-colors hover:border-white hover:bg-white/10";
+
 export default function CTA() {
   return (
-    <section className="relative py-24 lg:py-32 overflow-hidden">
-      <div className="absolute inset-0 bg-gradient-to-br from-white via-primary/[0.03] to-secondary/[0.03]" />
+    <section className="bg-primary py-16 text-white lg:py-24">
+      <motion.div
+        initial={{ opacity: 0, y: 30 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true }}
+        transition={{ duration: 0.6 }}
+        className="mx-auto max-w-7xl px-5 sm:px-6 lg:px-8"
+      >
+        <p className="text-lg font-semibold">Ready to get started?</p>
+        <h2 className="mt-3 max-w-5xl text-balance text-4xl font-extrabold leading-[1.1] tracking-[-0.035em] sm:text-5xl lg:text-7xl">
+          Automate finance work. Unlock{" "}
+          <motion.span
+            initial={{ backgroundSize: "0% 100%", color: "#ffffff" }}
+            whileInView={{ backgroundSize: "100% 100%", color: "#0f172a" }}
+            viewport={{ once: true, margin: "-120px" }}
+            transition={{ duration: 0.7, delay: 0.35, ease: "easeInOut" }}
+            className="highlight-sweep"
+          >
+            financial intelligence.
+          </motion.span>
+        </h2>
 
-      <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.6 }}
-        >
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/5 border border-primary/10 text-sm font-medium text-primary mb-8">
-            <Sparkles className="w-4 h-4" />
-            Ready to get started?
-          </div>
-
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-tight">
-            Automate finance work. Unlock{" "}
-            <span className="gradient-text">financial intelligence.</span>
-          </h2>
-          <p className="mt-6 text-lg text-muted max-w-2xl mx-auto leading-relaxed">
-            Turn invoices, receipts, purchase orders, and VAT documents into
-            structured accounting data, exports, dashboards, and actionable
-            insights.
+        <div className="mt-8 grid gap-8 lg:mt-12 lg:grid-cols-[1fr_auto] lg:items-center lg:gap-16">
+          <p className="max-w-2xl text-lg leading-relaxed text-white/90">
+            Turn invoices, receipts, purchase orders, and VAT documents into structured accounting data, exports,
+            dashboards, and actionable insights.
           </p>
-
-          <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Link
-              href="/signup"
-              className="btn-shine group w-full sm:w-auto inline-flex items-center justify-center gap-2 px-10 py-4 text-base font-semibold text-white bg-gradient-to-r from-primary to-primary-dark rounded-2xl shadow-xl shadow-primary/25 hover:shadow-primary/40 hover:scale-105 transition-all duration-200"
-            >
-              <Upload className="w-5 h-5" />
-              {PRIMARY_CTA_LABEL}
-              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-            </Link>
-            {WHATSAPP_LIVE ? (
-              <a
-                href="#whatsapp"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-10 py-4 text-base font-semibold text-green-700 bg-green-50 border-2 border-green-200 rounded-2xl hover:bg-green-100 hover:border-green-300 transition-all duration-200"
-              >
-                <MessageCircle className="w-5 h-5" />
-                Try WhatsApp Processing
-              </a>
-            ) : (
+          <div>
+            <div className="flex flex-col gap-3 sm:flex-row">
               <Link
-                href="/contact"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-10 py-4 text-base font-semibold text-slate-800 bg-white border-2 border-slate-200 rounded-2xl hover:border-primary/30 hover:bg-primary/5 hover:text-primary transition-all duration-200"
+                href="/signup"
+                className="group inline-flex h-14 items-center justify-center gap-2 rounded-md bg-white px-7 text-base font-semibold text-primary-dark transition-colors hover:bg-[#ffe14d]"
               >
-                Talk to Sales
+                <Upload className="h-5 w-5" />
+                {PRIMARY_CTA_LABEL}
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
               </Link>
-            )}
+              {WHATSAPP_LIVE ? (
+                <a href="#whatsapp" className={secondaryButton}>
+                  <MessageCircle className="h-5 w-5" />
+                  Try WhatsApp Processing
+                </a>
+              ) : (
+                <Link href="/contact" className={secondaryButton}>
+                  Talk to Sales
+                </Link>
+              )}
+            </div>
+            <p className="mt-4 text-[15px] font-medium text-white/90">{TRIAL_STRIP}</p>
           </div>
-
-          <p className="mt-6 text-sm font-semibold text-slate-600">
-            {TRIAL_STRIP}
-          </p>
-        </motion.div>
-      </div>
+        </div>
+      </motion.div>
     </section>
   );
 }

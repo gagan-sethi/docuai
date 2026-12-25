@@ -1,8 +1,9 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Building2, Briefcase, Package, HardHat, ShoppingCart, Factory } from "lucide-react";
+import { Building2, Briefcase, Check, Package, HardHat, ShoppingCart, Factory } from "lucide-react";
 import InvoiceStory from "@/components/InvoiceStory";
+import SectionHeading from "@/components/SectionHeading";
 
 /**
  * Capability facts only. The previous "500+ businesses / 50,000+ documents /
@@ -21,37 +22,31 @@ const trustedIndustries = [
     name: "Trading Companies",
     detail: "Supplier bills and VAT",
     icon: Building2,
-    color: "#1457c9",
   },
   {
     name: "Logistics Companies",
     detail: "Receipts and delivery notes",
     icon: Package,
-    color: "#06b6d4",
   },
   {
     name: "Accounting Firms",
     detail: "Client books and exports",
     icon: Briefcase,
-    color: "#0f766e",
   },
   {
     name: "Construction Companies",
     detail: "Project costs and invoices",
     icon: HardHat,
-    color: "#f97316",
   },
   {
     name: "Retail Businesses",
     detail: "Daily receipts and expenses",
     icon: ShoppingCart,
-    color: "#db2777",
   },
   {
     name: "Manufacturing Companies",
     detail: "Purchasing and spend",
     icon: Factory,
-    color: "#475569",
   },
 ];
 
@@ -59,70 +54,48 @@ export default function Hero() {
   return (
     <>
       <InvoiceStory />
-      <section className="relative overflow-hidden bg-[linear-gradient(180deg,#ffffff_0%,#f5fbfb_100%)] py-14 lg:py-20">
-        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <motion.div
-          initial={{ opacity: 0, y: 28 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-80px" }}
-          transition={{ duration: 0.6 }}
-        >
-          <div className="grid gap-8 lg:grid-cols-[0.76fr_1.24fr] lg:items-center">
-            <div>
-              <p className="text-sm font-bold uppercase tracking-widest text-primary">
-                Built For
-              </p>
-              <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-                Finance teams across the UAE, GCC &amp; Africa
-              </h2>
-              <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-600">
-                Built for teams that manage invoices, receipts, purchase
-                documents, VAT records, and client exports at regional scale.
-              </p>
-              <div className="mt-5 flex flex-wrap gap-2">
-                {capabilityProof.map((item) => (
-                  <span
-                    key={item.title}
-                    className="rounded border border-slate-200 bg-white px-2.5 py-1 text-[13px] font-medium text-slate-700"
-                  >
-                    {item.title}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {trustedIndustries.map((industry, i) => (
-                <motion.div
-                  key={industry.name}
-                  initial={{ opacity: 0, y: 10 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: 0.1 + i * 0.06 }}
-                  className="group flex items-center gap-3 rounded-lg border border-slate-200 bg-white/85 px-4 py-4 shadow-sm shadow-slate-200/40 transition-all hover:-translate-y-0.5 hover:border-primary/20 hover:bg-white hover:shadow-lg hover:shadow-slate-200/60"
-                >
-                  <div
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition-transform group-hover:scale-105"
-                    style={{ backgroundColor: `${industry.color}14` }}
-                  >
-                    <industry.icon
-                      className="h-5 w-5"
-                      style={{ color: industry.color }}
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-extrabold text-slate-900">
-                      {industry.name}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {industry.detail}
-                    </p>
-                  </div>
-                </motion.div>
+      <section className="bg-slate-50 py-14 lg:py-20">
+        <div className="mx-auto grid max-w-7xl gap-10 px-5 sm:px-6 lg:grid-cols-[5fr_7fr] lg:items-center lg:gap-16 lg:px-8">
+          <div>
+            <SectionHeading label="Built For" title={<>Finance teams across the UAE, GCC &amp; Africa</>}>
+              Built for teams that manage invoices, receipts, purchase documents, VAT records, and client exports at
+              regional scale.
+            </SectionHeading>
+            <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2">
+              {capabilityProof.map((item) => (
+                <li key={item.title} className="flex items-center gap-1.5 text-[15px] font-semibold text-slate-900">
+                  <Check strokeWidth={2.5} className="h-4 w-4 text-emerald-600" />
+                  {item.title}
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
-        </motion.div>
+
+          <motion.ul
+            initial={{ opacity: 0, y: 32 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: "-60px" }}
+            transition={{ duration: 0.6, ease: "easeOut" }}
+            className="grid grid-cols-2 border-l border-t border-slate-200 bg-white sm:grid-cols-3"
+          >
+            {trustedIndustries.map((industry) => (
+              <li
+                key={industry.name}
+                className="group border-b border-r border-slate-200 p-4 transition-colors duration-300 hover:border-primary-dark hover:bg-primary-dark sm:p-6"
+              >
+                <industry.icon
+                  strokeWidth={1.6}
+                  className="h-7 w-7 text-primary transition-colors duration-300 group-hover:text-[#ffe14d]"
+                />
+                <p className="mt-5 font-bold leading-snug text-slate-900 transition-colors duration-300 group-hover:text-white">
+                  {industry.name}
+                </p>
+                <p className="mt-1 text-[15px] leading-snug text-slate-600 transition-colors duration-300 group-hover:text-slate-200">
+                  {industry.detail}
+                </p>
+              </li>
+            ))}
+          </motion.ul>
         </div>
       </section>
     </>

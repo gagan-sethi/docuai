@@ -3,8 +3,8 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowRight, Menu, X, MessageCircle } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
+import BrandLogo from "@/components/BrandLogo";
 import { usePathname } from "next/navigation";
 import {
   BLOG_LIVE,
@@ -62,16 +62,7 @@ export default function Navbar() {
         className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-6 px-5 sm:px-6 lg:h-20 lg:px-8"
       >
         <Link href="/" aria-label="Invonix home" className="shrink-0 rounded-md">
-          {/* Trimmed, transparent artwork: the padded logo file rendered far
-              smaller than its box. */}
-          <Image
-            src="/brand/invonix-wordmark.png"
-            alt="Invonix"
-            width={397}
-            height={87}
-            preload
-            className="h-auto w-[146px] sm:w-[160px] xl:w-[184px]"
-          />
+          <BrandLogo preload className="w-[146px] sm:w-[160px] xl:w-[184px]" />
         </Link>
 
         <div className="hidden items-center gap-6 lg:flex xl:gap-8">

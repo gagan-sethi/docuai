@@ -209,11 +209,7 @@ export default function CheckoutClient() {
           <div className="flex justify-center mb-6">
             <div className="relative">
               <div className="absolute inset-0 rounded-xl bg-primary/30 blur-xl animate-pulse" />
-              <BrandLogo
-                compact
-                className="relative h-14 w-14 rounded-xl bg-white p-2 shadow-xl shadow-black/20"
-                imageClassName="h-full w-full"
-              />
+              <BrandLogo variant="markOnDark" className="relative w-20" />
             </div>
           </div>
 

@@ -290,11 +290,7 @@ function ForgotPasswordContent() {
           className="text-center"
         >
           <div className="lg:hidden flex items-center gap-2.5 mb-10">
-            <BrandLogo
-              priority
-              className="h-11 w-[176px]"
-              imageClassName="h-full w-full"
-            />
+            <BrandLogo preload />
           </div>
 
           <div className="w-20 h-20 mx-auto mb-6 rounded-2xl bg-gradient-to-br from-success/10 to-emerald-50 flex items-center justify-center">
@@ -341,11 +337,7 @@ function ForgotPasswordContent() {
       >
         {/* Mobile logo */}
         <div className="lg:hidden flex items-center gap-2.5 mb-10">
-          <BrandLogo
-            priority
-            className="h-11 w-[176px]"
-            imageClassName="h-full w-full"
-          />
+          <BrandLogo preload />
         </div>
 
         {/* Step Indicator */}
