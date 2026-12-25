@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import BrandLogo from "@/components/BrandLogo";
+import { billingPeriod, readCheckoutSummary, type CheckoutSummary } from "@/lib/checkoutSummary";
 
 const usdFormatter = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -14,6 +15,8 @@ export default function SuccessPage() {
 
   const [tick, setTick] = useState(false);
   const [amount, setAmount] = useState<number | null>(null);
+  const [summary, setSummary] = useState<CheckoutSummary>({ includes: [] });
+  const period = billingPeriod(summary.interval);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -33,6 +36,8 @@ export default function SuccessPage() {
       if (storedAmount) {
         setAmount(parseInt(storedAmount, 10));
       }
+
+      setSummary(readCheckoutSummary());
 
       setTick(true);
     }, 100);
@@ -96,7 +101,7 @@ export default function SuccessPage() {
 
         <h1 className="text-3xl font-bold text-white mb-2">Payment Successful!</h1>
         <p className="text-white/60 text-sm mb-6">
-          Your Professional plan is now active. Welcome to the full Invonix experience.
+          Your {summary.planName ?? "plan"} is now active. Welcome to Invonix.
         </p>
 
         {/* Amount card */}
@@ -105,14 +110,18 @@ export default function SuccessPage() {
             className="rounded-2xl p-5 border border-white/10 mb-8 text-left"
             style={{ background: "rgba(255,255,255,0.06)", backdropFilter: "blur(12px)" }}
           >
-            <div className="flex justify-between items-center mb-3">
-              <span className="text-white/50 text-sm">Plan</span>
-              <span className="text-white font-semibold">Professional</span>
-            </div>
-            <div className="flex justify-between items-center mb-3">
-              <span className="text-white/50 text-sm">Billing</span>
-              <span className="text-white font-semibold">Yearly</span>
-            </div>
+            {summary.planName && (
+              <div className="flex justify-between items-center mb-3">
+                <span className="text-white/50 text-sm">Plan</span>
+                <span className="text-white font-semibold">{summary.planName}</span>
+              </div>
+            )}
+            {period && (
+              <div className="flex justify-between items-center mb-3">
+                <span className="text-white/50 text-sm">Billing</span>
+                <span className="text-white font-semibold">{period}</span>
+              </div>
+            )}
             <div className="border-t border-white/10 pt-3 flex justify-between items-center">
               <span className="text-white/50 text-sm">Amount paid</span>
               <span className="text-[#60d9fa] font-bold text-xl">
@@ -124,14 +133,9 @@ export default function SuccessPage() {
 
         {/* Features unlocked */}
         <div className="space-y-2.5 mb-8 text-left">
-          {[
-            "Unlimited document processing",
-            "AI-powered OCR (90–95% accuracy)",
-            "Priority support",
-            "Advanced analytics dashboard",
-          ].map((f, i) => (
+          {summary.includes.map((f, i) => (
             <div
-              key={i}
+              key={f}
               className="flex items-center gap-3 text-sm text-white/70"
               style={{
                 opacity: tick ? 1 : 0,

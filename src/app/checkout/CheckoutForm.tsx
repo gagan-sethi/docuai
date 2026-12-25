@@ -8,13 +8,21 @@ import {
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import BrandLogo from "@/components/BrandLogo";
+import { saveCheckoutSummary, type CheckoutSummary } from "@/lib/checkoutSummary";
 
 const usdFormatter = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
 });
 
-export default function CheckoutForm({ amount, interval }: { amount: number, interval:string }) {
+export default function CheckoutForm({
+  amount,
+  summary,
+}: {
+  amount: number;
+  summary: CheckoutSummary;
+}) {
+  const { planName, interval, includes } = summary;
   const stripe = useStripe();
   const elements = useElements();
   const router = useRouter();
@@ -32,6 +40,7 @@ export default function CheckoutForm({ amount, interval }: { amount: number, int
     }
 
     sessionStorage.setItem("checkoutAmount", String(amount));
+    saveCheckoutSummary(summary);
 
     const { error, paymentIntent } = await stripe.confirmPayment({
       elements,
@@ -120,7 +129,7 @@ export default function CheckoutForm({ amount, interval }: { amount: number, int
             <div className="flex justify-between items-start mb-4">
               <div>
                 <p className="text-xs text-white/50 uppercase tracking-widest mb-1">Plan</p>
-                <p className="font-bold text-lg">Professional</p>
+                <p className="font-bold text-lg">{planName ?? "Your plan"}</p>
               </div>
               <div className="text-right">
                 <p className="text-xs text-white/50 uppercase tracking-widest mb-1">Total</p>
@@ -130,14 +139,10 @@ export default function CheckoutForm({ amount, interval }: { amount: number, int
                 <p className="text-xs text-white/40">{billingLabel}</p>
               </div>
             </div>
+            {includes.length > 0 && (
             <div className="border-t border-white/10 pt-4 space-y-2">
-              {[
-                "Unlimited document processing",
-                "AI-powered OCR (90–95% accuracy)",
-                "Priority support",
-                "Advanced analytics",
-              ].map((f, i) => (
-                <div key={i} className="flex items-center gap-2 text-sm text-white/70">
+              {includes.map((f) => (
+                <div key={f} className="flex items-center gap-2 text-sm text-white/70">
                   <div className="w-4 h-4 rounded-full bg-[#60d9fa]/20 flex items-center justify-center flex-shrink-0">
                     <svg className="w-2.5 h-2.5 text-[#60d9fa]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3}>
                       <polyline points="20 6 9 17 4 12" />
@@ -147,6 +152,7 @@ export default function CheckoutForm({ amount, interval }: { amount: number, int
                 </div>
               ))}
             </div>
+            )}
           </div>
         </div>
 
@@ -171,7 +177,7 @@ export default function CheckoutForm({ amount, interval }: { amount: number, int
           {/* Mobile order summary */}
           <div className="lg:hidden mb-6 p-4 rounded-xl border border-gray-200 bg-gray-50 flex justify-between items-center">
             <div>
-              <p className="text-xs text-gray-400 uppercase tracking-wide">Professional Plan</p>
+              <p className="text-xs text-gray-400 uppercase tracking-wide">{planName ?? "Your plan"}</p>
               <p className="text-sm text-gray-500">{billingLabel}</p>
             </div>
             <p className="text-xl font-bold text-gray-900">{usdFormatter.format(amount / 100)}</p>
