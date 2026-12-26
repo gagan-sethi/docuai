@@ -60,6 +60,8 @@ function formatDuration(duration?: string): string {
 export default function VideoTutorialsPage() {
     const [sidebarWidth, setSidebarWidth] = useState(260);
     const [videos, setVideos] = useState<VideoTutorial[]>([]);
+    // HB-11: a removed video leaves a dead thumbnail; show the play icon instead.
+    const [brokenThumbnails, setBrokenThumbnails] = useState<Set<string>>(new Set());
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState("");
     const [currentPage, setCurrentPage] = useState(1);
@@ -259,11 +261,12 @@ export default function VideoTutorialsPage() {
                                         >
                                             {/* Thumbnail */}
                                             <div className="relative aspect-video bg-gradient-to-br from-slate-100 to-slate-200">
-                                                {video.thumbnail ? (
+                                                {video.thumbnail && !brokenThumbnails.has(video._id) ? (
                                                     /* eslint-disable-next-line @next/next/no-img-element */
                                                     <img
                                                         src={video.thumbnail}
                                                         alt={video.title}
+                                                        onError={() => setBrokenThumbnails((ids) => new Set(ids).add(video._id))}
                                                         className="w-full h-full object-cover"
                                                     />
                                                 ) : (

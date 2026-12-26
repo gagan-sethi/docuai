@@ -128,7 +128,7 @@ export const faqCategories: FaqCategory[] = [
         q: "Does Invonix support Arabic documents?",
         a: {
           lead:
-            "Yes. Arabic and English documents are both supported, including mixed-language invoices.",
+            "You can upload Arabic and mixed Arabic and English invoices. Arabic text is harder to read automatically than English, so check every field before you approve the document.",
         },
       },
       {

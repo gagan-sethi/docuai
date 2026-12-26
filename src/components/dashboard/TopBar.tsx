@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { apiFetch, apiUrl, clearAuthToken } from "@/lib/api";
+import { apiFetch, apiUrl, clearAuthToken, fetchCurrentUser } from "@/lib/api";
 import { toggleSidebar } from "@/lib/sidebarBus";
 import {
   Bell,
@@ -208,7 +208,7 @@ export default function TopBar({ title }: { title: string }) {
 
     fetchNotifications();
     // Fetch user
-    apiFetch(apiUrl("/api/auth/me"), { credentials: "include" })
+    fetchCurrentUser()
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data?.user) setUser(data.user);

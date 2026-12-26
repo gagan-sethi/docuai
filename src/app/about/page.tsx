@@ -24,7 +24,7 @@ const whatWeDo = [
   {
     icon: ScanLine,
     title: "Read the document",
-    body: "OCR lifts the text out of a PDF, scan or phone photo, including handwritten notes on printed forms.",
+    body: "OCR lifts the text out of a PDF, scan or phone photo. Handwriting is harder to read than print, so check those fields closely.",
   },
   {
     icon: Sparkles,

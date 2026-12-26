@@ -45,7 +45,7 @@ import Sidebar from "@/components/dashboard/Sidebar";
 import TopBar from "@/components/dashboard/TopBar";
 import { useSidebarOffset } from "@/lib/useSidebarOffset";
 import { WHATSAPP_LIVE } from "@/lib/siteConfig";
-import { apiFetch, apiUrl, clearAuthToken, downloadApiFile } from "@/lib/api";
+import { apiFetch, apiUrl, clearAuthToken, downloadApiFile, fetchCurrentUser } from "@/lib/api";
 
 interface MeUser {
   _id?: string;
@@ -93,7 +93,7 @@ export default function SettingsPage() {
     (async () => {
       try {
         const [meRes, prefRes, planRes] = await Promise.all([
-          apiFetch(apiUrl("/api/auth/me"), { credentials: "include" }),
+          fetchCurrentUser(),
           apiFetch(apiUrl("/api/user/preferences"), { credentials: "include" }),
           apiFetch(apiUrl("/api/plan"), { credentials: "include" }),
         ]);

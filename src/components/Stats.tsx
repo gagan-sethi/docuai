@@ -30,9 +30,9 @@ const capabilities = [
   },
   {
     icon: ScanLine,
-    title: "Typed and handwritten",
+    title: "PDFs, scans and photos",
     description:
-      "Printed documents, scans and phone photos. The input type is detected per file, and you can override it.",
+      "Printed documents, scans and phone photos. Handwriting is accepted too, but it is harder to read, so check every field.",
   },
   {
     icon: UserCheck,

@@ -7,7 +7,7 @@ import Sidebar from "@/components/dashboard/Sidebar";
 import TopBar from "@/components/dashboard/TopBar";
 import { useFormik } from "formik";
 import * as Yup from "yup";
-import { apiFetch, apiUrl } from "@/lib/api";
+import { apiFetch, apiUrl, fetchCurrentUser } from "@/lib/api";
 import { toast } from "react-toastify";
 import FaqAnswer from "@/components/FaqAnswer";
 import {
@@ -231,7 +231,7 @@ function SupportTicketForm({ onSuccess }: { onSuccess: () => void }) {
   // R3-23: load authenticated user so name/email cannot be forged
   useEffect(() => {
     let cancelled = false;
-    apiFetch(apiUrl("/api/auth/me"), { credentials: "include" })
+    fetchCurrentUser()
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (cancelled || !data?.user) return;

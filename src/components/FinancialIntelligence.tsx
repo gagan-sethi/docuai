@@ -85,8 +85,8 @@ export default function FinancialIntelligence() {
               <h3 className="mt-0.5 text-xl font-bold">Financial overview</h3>
             </div>
             <div className="text-right text-sm">
-              <p className="text-slate-500">Current month</p>
-              <p className="font-semibold text-emerald-700">Live</p>
+              <p className="font-semibold text-slate-700">Sample figures</p>
+              <p className="text-slate-500">Not a real company</p>
             </div>
           </div>
 

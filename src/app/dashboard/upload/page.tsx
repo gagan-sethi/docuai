@@ -764,7 +764,7 @@ export default function UploadPage() {
                 </h3>
                 <p className="text-sm text-muted mb-6 max-w-md">
                   Drag & drop your documents or click to browse.{" "}
-                  <span className="font-medium text-primary">AI will auto-detect</span> if they&apos;re handwritten or typed.
+                  <span className="font-medium text-primary">AI will auto-detect</span> if they&apos;re handwritten or typed. Check handwritten documents closely: they are harder to read.
                 </p>
 
                 <div className="flex items-center gap-3">
@@ -1199,8 +1199,8 @@ export default function UploadPage() {
           {files.length === 0 && (
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="grid sm:grid-cols-3 gap-4">
               {[
-                { icon: ScanSearch, title: "Smart Detection", desc: "AI automatically detects if your document is handwritten or typed — no manual toggling needed.", color: "from-amber-500 to-orange-600" },
-                { icon: Sparkles, title: "AI-Powered Pipeline", desc: "Amazon Textract for OCR + PaddleOCR for handwriting + GPT-4o for intelligent structuring.", color: "from-secondary to-cyan-600" },
+                { icon: ScanSearch, title: "Smart Detection", desc: "Each file is checked for handwriting. You can correct the result before processing.", color: "from-amber-500 to-orange-600" },
+                { icon: Sparkles, title: "AI-Powered Pipeline", desc: "OCR reads the text, then AI sorts it into fields. Handwriting is harder to read, so check every field.", color: "from-secondary to-cyan-600" },
                 { icon: FileCheck2, title: "Review & Export", desc: "Validate extracted data, edit fields inline, then export to Excel or CSV.", color: "from-success to-emerald-600" },
               ].map((tip) => (
                 <div key={tip.title} className="bg-white rounded-2xl border border-slate-100 p-5 hover:shadow-lg hover:shadow-slate-100 transition-shadow">

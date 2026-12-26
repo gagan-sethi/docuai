@@ -20,13 +20,21 @@ import {
   formatMoney,
   type SupportedCurrency,
 } from "@/lib/finance";
-import { fetchFinancialReport, selectFinancialReport, type FinancialReport } from "@/lib/financeApi";
+import {
+  FeatureNotInPlanError,
+  fetchFinancialReport,
+  selectFinancialReport,
+  type FinancialReport,
+  type VatReturn,
+} from "@/lib/financeApi";
+import { formatShortDate } from "@/lib/dates";
 
 export default function VatReportPage() {
   const [sidebarWidth, setSidebarWidth] = useState(260);
   const [report, setReport] = useState<FinancialReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedCurrency, setSelectedCurrency] = useState<SupportedCurrency>("AED");
+  const [planMessage, setPlanMessage] = useState<string | null>(null);
   // R4-21: the same period as the Finance page, sent to the API and exports.
   const {
     period,
@@ -56,9 +64,17 @@ export default function VatReportPage() {
     (async () => {
       setLoading(true);
       try {
-        const next = await fetchFinancialReport(new URLSearchParams(periodQuery));
-        if (!cancelled) setReport(next);
-      } catch { /* ignore */ }
+        // view=vat adds the return boxes, and lets the API refuse a plan without VAT reports.
+        const params = new URLSearchParams(periodQuery);
+        params.set("view", "vat");
+        const next = await fetchFinancialReport(params);
+        if (!cancelled) {
+          setReport(next);
+          setPlanMessage(null);
+        }
+      } catch (error) {
+        if (!cancelled && error instanceof FeatureNotInPlanError) setPlanMessage(error.message);
+      }
       if (!cancelled) setLoading(false);
     })();
     return () => {
@@ -129,22 +145,25 @@ export default function VatReportPage() {
                 </select>
               )}
               <button
+                disabled={Boolean(planMessage)}
                 onClick={() => void downloadApiFile(exportUrl("xlsx"))}
-                className="flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 transition"
+                className="flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 transition disabled:opacity-50"
               >
                 <FileSpreadsheet className="w-4 h-4" />
                 Excel
               </button>
               <button
+                disabled={Boolean(planMessage)}
                 onClick={() => void downloadApiFile(exportUrl("csv"))}
-                className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition"
+                className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition disabled:opacity-50"
               >
                 <FileText className="w-4 h-4" />
                 CSV
               </button>
               <button
+                disabled={Boolean(planMessage)}
                 onClick={() => void downloadApiFile(exportUrl("pdf"))}
-                className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition"
+                className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition disabled:opacity-50"
               >
                 <Printer className="w-4 h-4" />
                 PDF
@@ -152,7 +171,18 @@ export default function VatReportPage() {
             </div>
           </div>
 
-          {loading ? (
+          {planMessage ? (
+            <div className="rounded-2xl border border-indigo-200 bg-indigo-50 p-6 text-center">
+              <h2 className="text-base font-bold text-indigo-900">VAT reports are not in your plan</h2>
+              <p className="mt-1 text-sm text-indigo-800">{planMessage}</p>
+              <Link
+                href="/dashboard/billing"
+                className="mt-4 inline-flex rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white"
+              >
+                Compare plans
+              </Link>
+            </div>
+          ) : loading ? (
             <div className="flex h-64 items-center justify-center">
               <Loader2 className="w-8 h-8 animate-spin text-primary" />
             </div>
@@ -288,6 +318,13 @@ export default function VatReportPage() {
                 </section>
               )}
 
+              {currencies.length > 1 && (
+                <p className="text-sm text-slate-600">
+                  Each currency is reported separately. Foreign currency VAT is not converted to AED, so convert it
+                  before you file.
+                </p>
+              )}
+
               {/* FINAL VAT */}
               <section
                 className={`rounded-2xl shadow-md overflow-hidden text-white ${
@@ -324,11 +361,81 @@ export default function VatReportPage() {
                   </div>
                 </div>
               </section>
+
+              {report?.vatReturn && <VatReturnTable vatReturn={report.vatReturn} />}
             </>
           )}
         </main>
       </div>
     </div>
+  );
+}
+
+const RETURN_SECTIONS = [
+  { key: "sales", title: "VAT on sales and all other outputs" },
+  { key: "expenses", title: "VAT on expenses and all other inputs" },
+  { key: "net", title: "Net VAT due" },
+] as const;
+
+/** R3-16: the figures laid out in the boxes of the UAE VAT return. */
+function VatReturnTable({ vatReturn }: { vatReturn: VatReturn }) {
+  const { period, boxes, warnings } = vatReturn;
+  const cell = (value: number | null, blank: string) => (value === null ? blank : formatMoney(value, "AED"));
+  return (
+    <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
+      <header className="border-b border-slate-100 px-5 py-4">
+        <h2 className="text-sm font-bold text-slate-900">VAT return figures (VAT 201)</h2>
+        <p className="mt-1 text-xs text-slate-500">
+          {vatReturn.company || "No single company"} &middot; TRN {vatReturn.trn || "not recorded"} &middot;{" "}
+          {period.from && period.to
+            ? `${formatShortDate(period.from)} to ${formatShortDate(period.to)}`
+            : "No filing period chosen"}
+          {period.dueDate && <> &middot; Return due by {formatShortDate(period.dueDate)}</>}
+        </p>
+        <p className="mt-1 text-xs text-slate-500">
+          Draft figures in AED from your approved documents. Have your accountant check them before you file.
+        </p>
+      </header>
+      {warnings.length > 0 && (
+        <ul className="list-disc space-y-1 border-b border-amber-100 bg-amber-50/60 py-3 pl-9 pr-5 text-xs text-amber-900">
+          {warnings.map((warning) => <li key={warning}>{warning}</li>)}
+        </ul>
+      )}
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] text-sm">
+          <thead className="bg-slate-50">
+            <tr>
+              <Th>Box</Th>
+              <Th>Description</Th>
+              <Th align="right">Amount</Th>
+              <Th align="right">VAT</Th>
+            </tr>
+          </thead>
+          {RETURN_SECTIONS.map(({ key, title }) => (
+            <tbody key={key} className="divide-y divide-slate-50">
+              <tr className="bg-slate-50/70">
+                <td colSpan={4} className="px-4 py-2 text-xs font-bold text-slate-600">{title}</td>
+              </tr>
+              {boxes.filter((row) => row.section === key).map((row) => {
+                const unknown = row.amount === null && row.vat === null;
+                const total = ["8", "11", "14"].includes(row.box);
+                return (
+                  <tr key={row.box} className={total ? "font-bold" : undefined}>
+                    <Td>{row.box}</Td>
+                    <Td>
+                      {row.label}
+                      {row.note && <span className="block text-xs font-normal text-slate-500">{row.note}</span>}
+                    </Td>
+                    <Td align="right" mono>{cell(row.amount, unknown ? "Enter" : "")}</Td>
+                    <Td align="right" mono>{cell(row.vat, "")}</Td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          ))}
+        </table>
+      </div>
+    </section>
   );
 }
 

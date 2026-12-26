@@ -75,10 +75,10 @@ export default function ManagePlanModal({
   planData,
   targetPlanId,
 }: Props) {
-  // Guard: NEVER open or render for non-owner team members
-  if (planData?.viewerIsOwner === false || planData?.isManagedByTeam === true) {
-    return null;
-  }
+  // Only the workspace owner may open this. The check that hides the dialog
+  // sits after the hooks: planData loads late, and returning before them
+  // changes the hook count between renders, which crashes the page.
+  const blocked = planData?.viewerIsOwner === false || planData?.isManagedByTeam === true;
 
   const router = useRouter();
   const [plans, setPlans] = useState<PlanOption[]>([]);
@@ -108,7 +108,7 @@ export default function ManagePlanModal({
 
   // Fetch plans only after the modal opens for the first time.
   useEffect(() => {
-    if (!open || plans.length > 0) return;
+    if (blocked || !open || plans.length > 0) return;
     let cancelled = false;
     (async () => {
       try {
@@ -124,7 +124,6 @@ export default function ManagePlanModal({
         });
         const json = await res.json();
         if (!cancelled && json?.success) {
-          console.log("Fetched plans:", json.data);
           setPlans(json.data);
         }
       } catch (err) {
@@ -136,7 +135,7 @@ export default function ManagePlanModal({
     return () => {
       cancelled = true;
     };
-  }, [open, plans.length]);
+  }, [blocked, open, plans.length]);
 
   const handleStartTrial = async (plan: PlanOption) => {
     const planId = plan._id || plan.id;
@@ -216,6 +215,8 @@ export default function ManagePlanModal({
       setNavigatingPlanId(null);
     }
   };
+
+  if (blocked) return null;
 
   // Helper function to format campaign discount text
   const formatCampaignDiscount = (campaign: CampaignDiscount): string => {
