@@ -37,7 +37,7 @@ import {
 import TopBar from "@/components/dashboard/TopBar";
 import { AiProcessingIndicators, DocTypeBadge } from "@/components/dashboard/DocTypeBadge";
 import AiInsightsWidget from "@/components/dashboard/AiInsightsWidget";
-import { apiFetch, apiUrl, downloadApiFile } from "@/lib/api";
+import { apiFetch, apiUrl, downloadApiFile, fetchCurrentUser } from "@/lib/api";
 import { counted } from "@/lib/text";
 import type { ProcessedDocument } from "@/lib/types";
 import type { FinancialInsight } from "@/lib/financialIntelligence";
@@ -379,7 +379,7 @@ export default function DashboardPage() {
 
   // Fetch user
   useEffect(() => {
-    apiFetch(apiUrl("/api/auth/me"), { credentials: "include" })
+    fetchCurrentUser()
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data?.user?.fullName) {
@@ -1460,7 +1460,7 @@ export default function DashboardPage() {
                     <div className="flex items-center gap-3 px-4 py-3 bg-red-50 border border-red-100 rounded-xl">
                       <AlertTriangle className="w-4 h-4 text-red-500 flex-shrink-0" />
                       <p className="text-xs text-red-600 font-medium flex-1">
-                        You&apos;ve reached your monthly document limit. Paid plans coming soon — your limit resets {resetsAt || "next month"}.
+                        You&apos;ve reached your monthly document limit. Upgrade to keep processing, or wait until your limit resets {resetsAt || "next month"}.
                       </p>
                       <button
                         onClick={() => setShowUpgradeModal(true)}

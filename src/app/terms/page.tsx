@@ -127,8 +127,8 @@ export default function TermsOfServicePage() {
         </li>
         <li>
           Exceeding your allowance may pause further processing until the next
-          period, until you buy a top-up, or until you upgrade. We will tell you
-          before you reach the limit.
+          period or until you upgrade. We will tell you before you reach the
+          limit.
         </li>
         <li>
           We may change prices with at least 30 days&apos; notice to account

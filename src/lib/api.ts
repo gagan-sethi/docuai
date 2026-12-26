@@ -196,6 +196,20 @@ export function apiFetch(input: RequestInfo | URL, init: RequestInit = {}): Prom
   });
 }
 
+let currentUserRequest: Promise<Response> | null = null;
+
+/**
+ * GET /api/auth/me, shared by callers that ask at the same time. The sidebar,
+ * the top bar and the page each need the user on load, which used to send the
+ * same request three times. Nothing is cached once the answer arrives.
+ */
+export async function fetchCurrentUser(): Promise<Response> {
+  currentUserRequest ??= apiFetch(apiUrl("/api/auth/me")).finally(() => {
+    currentUserRequest = null;
+  });
+  return (await currentUserRequest).clone();
+}
+
 /**
  * Download an authenticated file (exports, Excel views).
  * window.open() cannot carry the Authorization header, so cookie-blocked

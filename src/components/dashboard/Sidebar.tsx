@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { apiFetch, apiUrl, clearAuthToken } from "@/lib/api";
+import { apiFetch, apiUrl, clearAuthToken, fetchCurrentUser } from "@/lib/api";
 import {
   MOBILE_SIDEBAR_QUERY,
   onSidebarToggle,
@@ -189,7 +189,7 @@ export default function Sidebar() {
   }, [drawerOpen]);
 
   useEffect(() => {
-    apiFetch(apiUrl("/api/auth/me"), { credentials: "include" })
+    fetchCurrentUser()
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data?.user) setUser(data.user);

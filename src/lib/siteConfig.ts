@@ -13,6 +13,10 @@ function env(name: string): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+// ─── Address ────────────────────────────────────────────────────
+/** Public address of this site, without a trailing slash. */
+export const SITE_URL = (env("NEXT_PUBLIC_APP_URL") || "https://docuai-lac.vercel.app").replace(/\/+$/, "");
+
 // ─── Contact ────────────────────────────────────────────────────
 // One domain, used for every support/sales surface (site, portal, emails).
 export const SUPPORT_EMAIL = env("NEXT_PUBLIC_SUPPORT_EMAIL") || "support@invonix.ai";

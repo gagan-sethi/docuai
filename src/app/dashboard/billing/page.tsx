@@ -41,7 +41,7 @@ import Sidebar from "@/components/dashboard/Sidebar";
 import TopBar from "@/components/dashboard/TopBar";
 import { useSidebarOffset } from "@/lib/useSidebarOffset";
 import ManagePlanModal from "@/components/dashboard/ManagePlanModal";
-import { apiFetch, apiUrl, downloadApiFile, handleUnauthorized, openApiFile } from "@/lib/api";
+import { apiFetch, apiUrl, downloadApiFile, handleUnauthorized, openApiFile, fetchCurrentUser } from "@/lib/api";
 
 interface PlanInfo {
   plan: string;
@@ -221,7 +221,7 @@ export default function BillingPage() {
     try {
       const [planRes, meRes] = await Promise.all([
         apiFetch(apiUrl("/api/plan"), { credentials: "include" }),
-        apiFetch(apiUrl("/api/auth/me"), { credentials: "include" }),
+        fetchCurrentUser(),
       ]);
 
       if (await handleUnauthorized(planRes)) return;
