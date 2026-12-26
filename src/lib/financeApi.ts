@@ -44,6 +44,22 @@ export type ExcludedDocument = {
   createdAt: string;
 };
 
+export type VatReturn = {
+  company: string | null;
+  trn: string | null;
+  period: { from: string | null; to: string | null; dueDate: string | null };
+  boxes: Array<{
+    box: string;
+    section: "sales" | "expenses" | "net";
+    label: string;
+    /** null: the documents cannot answer this box. */
+    amount: number | null;
+    vat: number | null;
+    note?: string;
+  }>;
+  warnings: string[];
+};
+
 export type FinancialReport = {
   definition: {
     source: "financialReporting";
@@ -79,6 +95,8 @@ export type FinancialReport = {
   }>;
   /** F-02: VAT rates that do not fit the country. */
   vatWarnings?: Array<{ documentId: string; fileName: string; vatRate: number | null; warning: string }>;
+  /** R3-16: the VAT 201 boxes. Sent with view=vat only. */
+  vatReturn?: VatReturn;
   company?: { id: string | null; name: string | null };
   dateRange?: { from: string | null; to: string | null };
 };

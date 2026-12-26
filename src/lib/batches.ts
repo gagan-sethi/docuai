@@ -1,6 +1,6 @@
 import type { ProcessedDocument } from "./types";
 import { formatShortDate } from "./dates";
-import { apiFetch } from "./api";
+import { apiFetch, apiUrl } from "./api";
 
 /**
  * Batches are read from the documents themselves. The browser used to keep its
@@ -120,38 +120,12 @@ export function getDocumentBatchLabel(doc: ProcessedDocument): string {
   return doc.batchId || "Unbatched";
 }
 
-export function buildBatchSummaries(docs: ProcessedDocument[] = []): BatchSummary[] {
-  const map = new Map<string, BatchSummary>();
-
-  for (const doc of docs) {
-    if (!doc.batchId) continue;
-    const existing = map.get(doc.batchId);
-    if (existing) {
-      existing.documentIds = Array.from(new Set([...existing.documentIds, doc.id]));
-      existing.fileNames = Array.from(new Set([...existing.fileNames, doc.fileName]));
-      existing.documentCount = Math.max(existing.documentCount, doc.batchDocumentCount || existing.documentIds.length);
-      if (!existing.uploadedAt) existing.uploadedAt = doc.batchUploadedAt || doc.createdAt;
-      continue;
-    }
-    map.set(doc.batchId, {
-      id: doc.batchId,
-      number: doc.batchNumber,
-      label: getDocumentBatchLabel(doc),
-      uploadedAt: doc.batchUploadedAt || doc.createdAt,
-      documentCount: doc.batchDocumentCount || 1,
-      documentIds: [doc.id],
-      fileNames: [doc.fileName],
-      createdBy: doc.createdByName || doc.createdBy,
-    });
+/** Every batch of the selected company, newest first. Null if it could not be read. */
+export async function fetchBatchSummaries(): Promise<BatchSummary[] | null> {
+  try {
+    const res = await apiFetch(apiUrl("/api/batches"), { credentials: "include" });
+    return res.ok ? ((await res.json()).batches ?? []) : null;
+  } catch {
+    return null;
   }
-
-  return Array.from(map.values()).sort((a, b) => {
-    const byDate = new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime();
-    if (byDate !== 0) return byDate;
-    return (b.number || 0) - (a.number || 0);
-  });
-}
-
-export function getLatestBatch(docs: ProcessedDocument[] = []): BatchSummary | undefined {
-  return buildBatchSummaries(docs)[0];
 }

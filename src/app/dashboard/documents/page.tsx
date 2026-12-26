@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   FileText,
@@ -50,16 +50,13 @@ import {
   batchDateLabel,
   batchFileReference,
   batchSummaryLine,
-  buildBatchSummaries,
+  fetchBatchSummaries,
   getDocumentBatchId,
   getDocumentBatchLabel,
-  getLatestBatch,
 } from "@/lib/batches";
 import {
   calculateFinancialPeriod,
   dateToInputValue,
-  filterDocumentsByDateRange,
-  getDocumentUploadDate,
 } from "@/lib/periods";
 import type { DocumentExportFormat } from "@/lib/financeExport";
 import { exportDocuments } from "@/lib/financeExport";
@@ -242,15 +239,6 @@ function getCreatedByName(doc: ProcessedDocument): string {
   return doc.createdByName || doc.createdBy || getOptionalString(doc, ["createdByUser", "uploadedBy", "userName"]);
 }
 
-function getPartyName(doc: ProcessedDocument): string {
-  const fin = deriveFinancialSummary(doc);
-  return (
-    fin.counterparty ||
-    getOptionalString(doc, ["supplier", "customer", "vendor", "counterparty"]) ||
-    getFieldValue(doc, [/supplier/i, /customer/i, /vendor/i, /client/i, /seller/i, /buyer/i])
-  );
-}
-
 function getDocumentAmount(doc: ProcessedDocument): number {
   const fin = deriveFinancialSummary(doc);
   return fin.grandTotal || fin.subtotal || 0;
@@ -261,10 +249,6 @@ function parseDateInput(value: string, endOfDay = false): Date | null {
   const [year, month, day] = value.split("-").map(Number);
   if (!year || !month || !day) return null;
   return new Date(year, month - 1, day, endOfDay ? 23 : 0, endOfDay ? 59 : 0, endOfDay ? 59 : 0, endOfDay ? 999 : 0);
-}
-
-function includesText(value: string, needle: string): boolean {
-  return value.toLowerCase().includes(needle.trim().toLowerCase());
 }
 
 function statusConfig(status: DocumentStatus) {
@@ -363,6 +347,34 @@ interface AdvancedFilters {
   party: string;
 }
 
+const PAGE_SIZE = 50;
+
+/** Counts over the whole list, from the API. */
+type DocumentStats = Partial<
+  Record<"total" | "review" | "approved" | "errors" | "processing" | "uploading" | "whatsappTotal", number>
+>;
+
+const STATUS_VIEWS: Partial<Record<StatusFilter, string>> = {
+  "Needs Review": "review",
+  Approved: "approved",
+  Processing: "processing",
+  Error: "errors",
+};
+
+/** Reads every matching document, oldest first so new uploads cannot shift the pages. */
+async function fetchAllDocuments(filters: Record<string, string>): Promise<ProcessedDocument[]> {
+  const found = new Map<string, ProcessedDocument>();
+  for (let page = 1; ; page += 1) {
+    const params = new URLSearchParams({ ...filters, sort: "oldest", limit: "500", page: String(page) });
+    const res = await apiFetch(apiUrl(`/api/documents?${params}`), { credentials: "include" });
+    if (!res.ok) throw new Error(`Document list failed (${res.status})`);
+    const data = await res.json();
+    const documents: ProcessedDocument[] = data.documents || [];
+    documents.forEach((doc) => found.set(doc.id, doc));
+    if (documents.length < 500) return [...found.values()].reverse();
+  }
+}
+
 interface ExportNotice {
   filename: string;
   count: number;
@@ -388,7 +400,7 @@ const EXPORT_SCOPES: Array<{ value: ExportScope; label: string; description: str
   { value: "selected_docs", label: "Manually Selected Documents", description: "Use the documents currently ticked in the table or grid." },
   { value: "custom_date", label: "Custom Date Range", description: "Export documents uploaded inside a chosen date window." },
   { value: "current_period", label: "Current Month / Quarter / Year", description: "Use the current calendar month, quarter, or year." },
-  { value: "all", label: "All Documents", description: "Export the full document list available on this page." },
+  { value: "all", label: "All Documents", description: "Export every document in the selected company." },
 ];
 
 const EXPORT_FORMATS: Array<{ value: DocumentExportFormat; label: string }> = [
@@ -477,7 +489,14 @@ function DeleteConfirmModal({
 // ─── Page ────────────────────────────────────────────────────────
 export default function DocumentsPage() {
   const [sidebarWidth, setSidebarWidth] = useState(260);
+  /** N-14: one page of the list. Filters, sorting and counts come from the API. */
   const [docs, setDocs] = useState<ProcessedDocument[]>([]);
+  const [total, setTotal] = useState(0);
+  const [stats, setStats] = useState<DocumentStats>({});
+  const [pageOf, setPageOf] = useState({ query: "", page: 1 });
+  const [batchSummaries, setBatchSummaries] = useState<BatchSummary[]>([]);
+  /** Every document shown so far, so a selection survives a change of page. */
+  const [knownDocs, setKnownDocs] = useState<Record<string, ProcessedDocument>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
@@ -518,14 +537,20 @@ export default function DocumentsPage() {
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
 
+  // A link to one document opens it, whichever page it is on.
   useEffect(() => {
-    if (docs.length === 0) return;
-    const params = new URLSearchParams(window.location.search);
-    const docId = params.get("doc");
+    const docId = new URLSearchParams(window.location.search).get("doc");
     if (!docId) return;
-    const found = docs.find((d) => d.id === docId);
-    if (found) setSelectedDoc(found);
-  }, [docs]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await apiFetch(apiUrl(`/api/documents/${encodeURIComponent(docId)}`), { credentials: "include" });
+        const found = res.ok ? await res.json() : null;
+        if (!cancelled && found?.id) setSelectedDoc(found);
+      } catch { /* the list still opens */ }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -545,20 +570,68 @@ export default function DocumentsPage() {
     return () => observer.disconnect();
   }, []);
 
+  const listQuery = useMemo(() => {
+    const params = new URLSearchParams({ sort });
+    const set = (key: string, value: string | undefined) => {
+      if (value?.trim()) params.set(key, value.trim());
+    };
+    set("search", search);
+    if (statusFilter === "Rejected") params.set("status", "rejected");
+    else set("view", STATUS_VIEWS[statusFilter]);
+    if (sourceFilter !== "All Sources") params.set("source", sourceFilter === "Uploaded" ? "upload" : "whatsapp");
+    // Two type menus: if both are set and differ, nothing can match.
+    const types = new Set([typeFilter, advancedFilters.docType].filter((type) => type !== "all"));
+    if (types.size) params.set("type", types.size === 1 ? [...types][0] : "none");
+    if (advancedFilters.approval === "approved") params.set("approvedOnly", "true");
+    set("fromDate", parseDateInput(advancedFilters.uploadFrom)?.toISOString());
+    set("toDate", parseDateInput(advancedFilters.uploadTo, true)?.toISOString());
+    set("batch", advancedFilters.batchId);
+    set("company", advancedFilters.company);
+    set("createdBy", advancedFilters.createdBy);
+    set("party", advancedFilters.party);
+    set("amountMin", advancedFilters.amountMin);
+    set("amountMax", advancedFilters.amountMax);
+    return params.toString();
+  }, [advancedFilters, search, sort, sourceFilter, statusFilter, typeFilter]);
+
+  // A changed filter starts again at page 1.
+  const page = pageOf.query === listQuery ? pageOf.page : 1;
+  const goToPage = (next: number) => {
+    setPageOf({ query: listQuery, page: next });
+    window.scrollTo({ top: 0 });
+  };
+
+  const latestRequest = useRef(0);
   const fetchDocs = useCallback(async (showSpinner = false) => {
+    const request = ++latestRequest.current;
     if (showSpinner) setRefreshing(true);
     try {
-      const res = await apiFetch(apiUrl("/api/documents?limit=500"), { credentials: "include" });
+      const [res, batches] = await Promise.all([
+        apiFetch(apiUrl(`/api/documents?limit=${PAGE_SIZE}&page=${page}&${listQuery}`), { credentials: "include" }),
+        fetchBatchSummaries(),
+      ]);
       if (await handleUnauthorized(res)) return;
-
+      // A slower answer to an earlier filter must not replace a newer one.
+      if (request !== latestRequest.current) return;
+      if (batches) setBatchSummaries(batches);
       if (res.ok) {
         const data = await res.json();
-        setDocs(data.documents || []);
+        if (request !== latestRequest.current) return;
+        const documents: ProcessedDocument[] = data.documents || [];
+        setDocs(documents);
+        setKnownDocs((prev) => ({ ...prev, ...Object.fromEntries(documents.map((d) => [d.id, d])) }));
+        setTotal(data.total ?? documents.length);
+        setStats(data.stats ?? {});
+        // Deleting the last document of the last page leaves that page empty.
+        if (documents.length === 0 && data.total > 0 && page > 1) {
+          setPageOf({ query: listQuery, page: Math.ceil(data.total / PAGE_SIZE) });
+        }
       }
-    } catch { }
+    } catch { /* the next refresh tries again */ }
+    if (request !== latestRequest.current) return;
     setLoading(false);
     setRefreshing(false);
-  }, []);
+  }, [listQuery, page]);
 
   const updateDocType = useCallback(async (docId: string, code: DocType) => {
     setDocs((prev) =>
@@ -608,6 +681,7 @@ export default function DocumentsPage() {
         // Remove from local state
         setDocs((prev) => prev.filter((d) => d.id !== docToDelete.id));
         setSelectedIds((prev) => prev.filter((id) => id !== docToDelete.id));
+        void fetchDocs();
         if (selectedDoc?.id === docToDelete.id) {
           setSelectedDoc(null);
         }
@@ -624,113 +698,31 @@ export default function DocumentsPage() {
     setIsDeleting(false);
     setDeleteModalOpen(false);
     setDocToDelete(null);
-  }, [docToDelete, selectedDoc]);
+  }, [docToDelete, selectedDoc, fetchDocs]);
 
   useEffect(() => {
-    fetchDocs();
+    // The short wait lets typing in a filter settle before the list is asked for.
+    const first = setTimeout(() => fetchDocs(), 250);
     const interval = setInterval(() => fetchDocs(), 30000);
-    return () => clearInterval(interval);
+    return () => {
+      clearTimeout(first);
+      clearInterval(interval);
+    };
   }, [fetchDocs]);
 
-  const batchSummaries = useMemo(() => buildBatchSummaries(docs), [docs]);
-  const selectedDocs = useMemo(
-    () => docs.filter((doc) => selectedIds.includes(doc.id)),
-    [docs, selectedIds]
-  );
-
-  // Filter + sort
-  const filtered = useMemo(() => docs
-    .filter((d) => {
-      const fin = deriveFinancialSummary(d);
-      const party = getPartyName(d);
-      const company = getCompanyName(d);
-      const createdBy = getCreatedByName(d);
-      const batchLabel = getDocumentBatchLabel(d);
-      const batchId = getDocumentBatchId(d);
-      const searchText = [
-        d.fileName,
-        d.docType,
-        getDocTypeMeta(resolveDocTypeCode(d)).label,
-        party,
-        fin.invoiceNumber,
-        batchLabel,
-        batchId,
-      ]
-        .filter(Boolean)
-        .join(" ");
-      const matchSearch = !search || includesText(searchText, search);
-      const matchStatus =
-        statusFilter === "All" ||
-        (statusFilter === "Needs Review" && d.status === "review") ||
-        (statusFilter === "Approved" && d.status === "approved") ||
-        (statusFilter === "Rejected" && d.status === "rejected") ||
-        (statusFilter === "Processing" && (d.status === "processing" || d.status === "structuring")) ||
-        (statusFilter === "Error" && d.status === "error");
-      const matchSource =
-        sourceFilter === "All Sources" ||
-        (sourceFilter === "Uploaded" && d.source === "upload") ||
-        (sourceFilter === "WhatsApp" && d.source === "whatsapp");
-      const matchType = typeFilter === "all" || resolveDocTypeCode(d) === typeFilter;
-      const advancedType =
-        advancedFilters.docType === "all" || resolveDocTypeCode(d) === advancedFilters.docType;
-      const approved =
-        advancedFilters.approval === "all" || d.status === "approved";
-      const uploadDate = getDocumentUploadDate(d);
-      const uploadFrom = parseDateInput(advancedFilters.uploadFrom);
-      const uploadTo = parseDateInput(advancedFilters.uploadTo, true);
-      const matchUploadFrom = !uploadFrom || uploadDate.getTime() >= uploadFrom.getTime();
-      const matchUploadTo = !uploadTo || uploadDate.getTime() <= uploadTo.getTime();
-      const matchBatch =
-        !advancedFilters.batchId ||
-        includesText(batchId, advancedFilters.batchId) ||
-        includesText(batchLabel, advancedFilters.batchId);
-      const matchCompany = !advancedFilters.company || includesText(company, advancedFilters.company);
-      const matchCreatedBy = !advancedFilters.createdBy || includesText(createdBy, advancedFilters.createdBy);
-      const amount = getDocumentAmount(d);
-      const min = advancedFilters.amountMin ? Number(advancedFilters.amountMin) : null;
-      const max = advancedFilters.amountMax ? Number(advancedFilters.amountMax) : null;
-      const matchMin = min == null || Number.isNaN(min) || amount >= min;
-      const matchMax = max == null || Number.isNaN(max) || amount <= max;
-      const matchParty = !advancedFilters.party || includesText(party, advancedFilters.party);
-      return (
-        matchSearch &&
-        matchStatus &&
-        matchSource &&
-        matchType &&
-        advancedType &&
-        approved &&
-        matchUploadFrom &&
-        matchUploadTo &&
-        matchBatch &&
-        matchCompany &&
-        matchCreatedBy &&
-        matchMin &&
-        matchMax &&
-        matchParty
-      );
-    })
-    .sort((a, b) => {
-      if (sort === "newest") return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-      if (sort === "oldest") return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-      if (sort === "name_asc") return a.fileName.localeCompare(b.fileName);
-      if (sort === "name_desc") return b.fileName.localeCompare(a.fileName);
-      const ca = getClassificationConfidence(a) ?? (a.overallConfidence > 1 ? a.overallConfidence : a.overallConfidence * 100);
-      const cb = getClassificationConfidence(b) ?? (b.overallConfidence > 1 ? b.overallConfidence : b.overallConfidence * 100);
-      if (sort === "conf_asc") return ca - cb;
-      if (sort === "conf_desc") return cb - ca;
-      return 0;
-    }), [advancedFilters, docs, search, sort, sourceFilter, statusFilter, typeFilter]);
+  const selectedDocs = selectedIds.map((id) => knownDocs[id]).filter(Boolean);
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const statsItems = [
-    { label: "Total Documents", value: docs.length, color: "text-slate-700", bg: "bg-white" },
-    { label: "Needs Review", value: docs.filter((d) => d.status === "review").length, color: "text-amber-600", bg: "bg-amber-50" },
-    { label: "Approved", value: docs.filter((d) => d.status === "approved").length, color: "text-green-600", bg: "bg-green-50" },
+    { label: "Total Documents", value: stats.total ?? 0, color: "text-slate-700", bg: "bg-white" },
+    { label: "Needs Review", value: stats.review ?? 0, color: "text-amber-600", bg: "bg-amber-50" },
+    { label: "Approved", value: stats.approved ?? 0, color: "text-green-600", bg: "bg-green-50" },
     // R3-13: failures were counted on the dashboard but had no card here.
-    { label: "Failed", value: docs.filter((d) => d.status === "error").length, color: "text-red-600", bg: "bg-red-50" },
-    { label: "Processing", value: docs.filter((d) => ["processing", "structuring", "uploading"].includes(d.status)).length, color: "text-blue-600", bg: "bg-blue-50" },
+    { label: "Failed", value: stats.errors ?? 0, color: "text-red-600", bg: "bg-red-50" },
+    { label: "Processing", value: (stats.processing ?? 0) + (stats.uploading ?? 0), color: "text-blue-600", bg: "bg-blue-50" },
     // WhatsApp intake is hidden and not sold (N-13), so its card only shows when it is live.
     ...(WHATSAPP_LIVE
-      ? [{ label: "Via WhatsApp", value: docs.filter((d) => d.source === "whatsapp").length, color: "text-green-700", bg: "bg-green-50" }]
+      ? [{ label: "Via WhatsApp", value: stats.whatsappTotal ?? 0, color: "text-green-700", bg: "bg-green-50" }]
       : []),
   ];
 
@@ -769,24 +761,14 @@ export default function DocumentsPage() {
     setExportPanelOpen(true);
   };
 
-  const documentsForBatch = (batchId: string) =>
-    docs.filter((doc) => {
-      const id = getDocumentBatchId(doc);
-      return id === batchId || getDocumentBatchLabel(doc) === batchId;
-    });
-
-  const resolveExportDocs = (): { exportDocs: ProcessedDocument[]; filenameStem: string } => {
-    if (exportScope === "latest_batch") {
-      const batch = getLatestBatch(docs);
-      const exportDocs = batch ? documentsForBatch(batch.id) : [];
-      return { exportDocs, filenameStem: `documents-${batchFileReference(batch)}` };
-    }
-
-    if (exportScope === "selected_batch") {
-      const batch = batchSummaries.find((b) => b.id === selectedBatchId);
+  /** Exports cover the whole list, so they are read from the API and not from the page on screen. */
+  const resolveExportDocs = async (): Promise<{ exportDocs: ProcessedDocument[]; filenameStem: string }> => {
+    if (exportScope === "latest_batch" || exportScope === "selected_batch") {
+      const id = exportScope === "latest_batch" ? latestBatch?.id : selectedBatchId;
+      const batch = batchSummaries.find((b) => b.id === id);
       return {
-        exportDocs: selectedBatchId ? documentsForBatch(selectedBatchId) : [],
-        filenameStem: `documents-${batchFileReference(batch || { id: selectedBatchId, label: selectedBatchId })}`,
+        exportDocs: id ? await fetchAllDocuments({ batchId: id }) : [],
+        filenameStem: `documents-${batchFileReference(batch || { id: id || "", label: id || "" })}`,
       };
     }
 
@@ -799,7 +781,7 @@ export default function DocumentsPage() {
       const to = parseDateInput(exportDateTo, true);
       if (!from || !to) return { exportDocs: [], filenameStem: "documents-custom-date" };
       return {
-        exportDocs: filterDocumentsByDateRange(docs, { from, to }, "upload"),
+        exportDocs: await fetchAllDocuments({ fromDate: from.toISOString(), toDate: to.toISOString() }),
         filenameStem: `documents-${exportDateFrom}-to-${exportDateTo}`,
       };
     }
@@ -813,29 +795,33 @@ export default function DocumentsPage() {
           : "this_month";
       const range = calculateFinancialPeriod(period);
       return {
-        exportDocs: filterDocumentsByDateRange(docs, range, "upload"),
+        exportDocs: await fetchAllDocuments({
+          fromDate: range.from.toISOString(),
+          toDate: range.to.toISOString(),
+        }),
         filenameStem: `documents-${currentPeriodExport.replace("_", "-")}`,
       };
     }
 
-    return { exportDocs: docs, filenameStem: "documents-all" };
+    return { exportDocs: await fetchAllDocuments({}), filenameStem: "documents-all" };
   };
 
   const handleExport = async () => {
-    const { exportDocs, filenameStem } = resolveExportDocs();
-    if (exportDocs.length === 0) {
+    setExporting(true);
+    setLastExport(null);
+    try {
+      const { exportDocs, filenameStem } = await resolveExportDocs();
+      setLastExport(
+        exportDocs.length === 0
+          ? { filename: "", count: 0, message: "No documents match this export scope." }
+          : await exportDocuments(exportDocs, exportFormat, filenameStem),
+      );
+    } catch {
       setLastExport({
         filename: "",
         count: 0,
-        message: "No documents match this export scope.",
+        message: "The export could not be completed, so no file was made. Please try again.",
       });
-      return;
-    }
-
-    setExporting(true);
-    try {
-      const result = await exportDocuments(exportDocs, exportFormat, filenameStem);
-      setLastExport(result);
     } finally {
       setExporting(false);
     }
@@ -896,8 +882,8 @@ export default function DocumentsPage() {
               <div>
                 <h2 className="text-lg font-bold text-slate-900">All Documents</h2>
                 <p className="text-sm text-slate-500">
-                  {docs.length} total document{docs.length !== 1 ? "s" : ""}
-                  {hasActiveFilters && ` · Showing ${filtered.length}`}
+                  {stats.total ?? 0} total document{stats.total !== 1 ? "s" : ""}
+                  {hasActiveFilters && ` · ${total} match`}
                 </p>
               </div>
             </div>
@@ -984,7 +970,7 @@ export default function DocumentsPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 type="text"
-                placeholder="Search by name or type…"
+                placeholder="Search name, type, supplier or invoice no."
                 className="w-full pl-9 pr-4 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition"
               />
               {search && (
@@ -1260,7 +1246,7 @@ export default function DocumentsPage() {
                 <p className="text-sm text-slate-500">Loading documents…</p>
               </div>
             </div>
-          ) : filtered.length === 0 ? (
+          ) : docs.length === 0 ? (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -1293,11 +1279,11 @@ export default function DocumentsPage() {
                         type="checkbox"
                         aria-label="Select all visible mergeable documents"
                         checked={
-                          filtered.filter(isMergeable).length > 0 &&
-                          filtered.filter(isMergeable).every((d) => selectedIds.includes(d.id))
+                          docs.filter(isMergeable).length > 0 &&
+                          docs.filter(isMergeable).every((d) => selectedIds.includes(d.id))
                         }
                         onChange={(e) => {
-                          const ids = filtered.filter(isMergeable).map((d) => d.id);
+                          const ids = docs.filter(isMergeable).map((d) => d.id);
                           setSelectedIds((prev) =>
                             e.target.checked
                               ? Array.from(new Set([...prev, ...ids]))
@@ -1320,7 +1306,7 @@ export default function DocumentsPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-50">
                   <AnimatePresence>
-                    {filtered.map((doc, i) => (
+                    {docs.map((doc, i) => (
                       <ListRow
                         key={doc.id}
                         doc={doc}
@@ -1340,7 +1326,7 @@ export default function DocumentsPage() {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               <AnimatePresence>
-                {filtered.map((doc, i) => (
+                {docs.map((doc, i) => (
                   <GridCard
                     key={doc.id}
                     doc={doc}
@@ -1357,15 +1343,40 @@ export default function DocumentsPage() {
             </div>
           )}
 
+          {!loading && total > PAGE_SIZE && (
+            <nav aria-label="Document pages" className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-slate-500">
+                {(page - 1) * PAGE_SIZE + 1} to {Math.min(page * PAGE_SIZE, total)} of {total}
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => goToPage(page - 1)}
+                  disabled={page <= 1}
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Previous
+                </button>
+                <span className="text-sm text-slate-600">Page {page} of {pageCount}</span>
+                <button
+                  onClick={() => goToPage(page + 1)}
+                  disabled={page >= pageCount}
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Next
+                </button>
+              </div>
+            </nav>
+          )}
+
           {/* Merge bar */}
           <MergeBar
             selectedIds={selectedIds}
-            totalSelectable={filtered.filter(isMergeable).length}
+            totalSelectable={new Set([...selectedIds, ...docs.filter(isMergeable).map((d) => d.id)]).size}
             onSelectAll={() =>
-              setSelectedIds(filtered.filter(isMergeable).map((d) => d.id))
+              setSelectedIds((prev) => [...new Set([...prev, ...docs.filter(isMergeable).map((d) => d.id)])])
             }
             onClear={() => setSelectedIds([])}
-            populationLabel="processed documents"
+            populationLabel="documents on this page and already selected"
           />
         </main>
       </div>
