@@ -188,6 +188,8 @@ export interface ProcessedDocument {
   /** R3-03: invalidated record; it is in no report or export. */
   voidedAt?: string;
   voidReason?: string;
+  /** R5-04: sent with reportStatus=true. Whether the reports count it, and why not. */
+  reportStatus?: { counted: boolean; reason: string };
   error?: string;
   /** R3-01: why processing failed. */
   errorCode?: "provider_unavailable" | "provider_busy" | "unreadable_document" | "processing_failed";

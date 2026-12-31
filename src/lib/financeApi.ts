@@ -19,14 +19,17 @@ type BackendTotals = {
   cogs?: number;
   grossProfit?: number;
   operatingExpenses?: number;
+  /** R5-02: net amounts plus VAT that cannot be reclaimed. */
   expenses: number;
-  netProfit: number;
+  netExpenses?: number;
+  /** R4-06: profit and VAT figures are absent when the plan does not include them. */
+  netProfit?: number;
   grossRevenue: number;
   grossExpenses: number;
-  vatCollected: number;
-  vatPaid: number;
+  vatCollected?: number;
+  vatPaid?: number;
   vatNotReclaimable?: number;
-  vatPayable: number;
+  vatPayable?: number;
   documentCount: number;
 };
 
@@ -75,6 +78,7 @@ export type FinancialReport = {
     groupLabel: string;
     currency: SupportedCurrency;
     netAmount: number;
+    costAmount?: number;
     grossAmount: number;
     vatAmount: number;
     documentCount: number;
@@ -83,6 +87,10 @@ export type FinancialReport = {
   documents: ProcessedDocument[];
   excludedDocuments?: ExcludedDocument[];
   excludedCount?: number;
+  /** R4-06: which figures the plan includes. */
+  capabilities?: { pnl_report: boolean; vat_report: boolean };
+  /** R5-01: approved documents with no company, so in no company's report. */
+  unlinkedCount?: number;
   duplicatesExcluded?: number;
   /** R4-04: input VAT left out of the refundable figure, and why. */
   vatNotReclaimable?: Array<{
@@ -159,6 +167,7 @@ export function selectFinancialReport(report: FinancialReport | null, currency: 
     grossProfit,
     operatingExpenses,
     expenses,
+    netExpenses: totalsRow?.netExpenses ?? expenses,
     netProfit: totalsRow?.netProfit ?? (revenue - expenses),
     vatCollected: totalsRow?.vatCollected ?? 0,
     vatPaid: totalsRow?.vatPaid ?? 0,
@@ -179,14 +188,15 @@ export function selectFinancialReport(report: FinancialReport | null, currency: 
         month: row.month,
         monthLabel: formatShortMonthUtc(`${row.month}-01T00:00:00Z`),
         salesAmount: rowRev,
-        salesVat: row.vatCollected,
+        salesVat: row.vatCollected ?? 0,
         cogsAmount: rowCogs,
         grossProfit: row.grossProfit ?? (rowRev - rowCogs),
         operatingExpenses: row.operatingExpenses ?? (rowExp - rowCogs),
         expenseAmount: rowExp,
-        expenseVat: row.vatPaid,
-        netVat: row.vatPayable,
-        netProfit: row.netProfit,
+        netExpenseAmount: row.netExpenses ?? rowExp,
+        expenseVat: row.vatPaid ?? 0,
+        netVat: row.vatPayable ?? 0,
+        netProfit: row.netProfit ?? (rowRev - rowExp),
       };
     });
   const categories: CategoryBucket[] = (report?.categories ?? [])
@@ -196,7 +206,7 @@ export function selectFinancialReport(report: FinancialReport | null, currency: 
       label: row.categoryLabel,
       group: row.group as CategoryBucket["group"],
       groupLabel: row.groupLabel,
-      amount: row.netAmount,
+      amount: row.costAmount ?? row.netAmount,
       vat: row.vatAmount,
       count: row.documentCount,
     }));

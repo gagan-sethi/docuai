@@ -200,6 +200,10 @@ export default function FinanceDashboardPage() {
   const excludedDocs = report?.excludedDocuments ?? [];
   const excludedCount = report?.excludedCount ?? excludedDocs.length;
   const maxCategory = Math.max(...categories.map((c) => c.amount), 1);
+  // R4-06: figures the plan does not include are not sent, so they are not shown as zero.
+  const showProfit = report?.capabilities?.pnl_report !== false;
+  const showVat = report?.capabilities?.vat_report !== false;
+  const unlinkedCount = report?.unlinkedCount ?? 0;
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -216,7 +220,7 @@ export default function FinanceDashboardPage() {
             <div>
               <h1 className="text-2xl font-bold text-slate-900">Financial Overview</h1>
               <p className="text-sm text-slate-500 mt-1">
-                Automatic P&amp;L and VAT computed from processed invoices &middot; Currency{" "}
+                Totals computed from approved documents &middot; Currency{" "}
                 <span className="font-semibold">{totals.currency}</span> &middot; {periodRangeLabel}
                 {currencies.length > 1 && " · Totals are separated by currency"}
               </p>
@@ -279,7 +283,9 @@ export default function FinanceDashboardPage() {
                       { label: "P&L (Excel)", icon: FileSpreadsheet, run: () => void downloadApiFile(withPeriod(apiUrl(`/api/finance/export?format=xlsx&type=pnl&currency=${effectiveCurrency}`), periodQuery)) },
                       { label: "P&L (CSV)", icon: FileText, run: () => void downloadApiFile(withPeriod(apiUrl(`/api/finance/export?format=csv&type=pnl&currency=${effectiveCurrency}`), periodQuery)) },
                       { label: "Accounting Ledger (CSV)", icon: FileText, run: () => void downloadApiFile(withPeriod(apiUrl(`/api/finance/export?format=csv&type=ledger&currency=${effectiveCurrency}`), periodQuery)) },
-                    ].map((item) => (
+                    ]
+                      .filter((item) => (showVat || !item.label.startsWith("VAT")) && (showProfit || !item.label.startsWith("P&L")))
+                      .map((item) => (
                       <button
                         key={item.label}
                         onClick={() => {
@@ -313,8 +319,26 @@ export default function FinanceDashboardPage() {
                 </section>
               )}
 
+              {/* R5-01: approved documents that are in no company's report */}
+              {unlinkedCount > 0 && (
+                <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900 shadow-sm">
+                  <p>
+                    <span className="font-semibold">
+                      {unlinkedCount} approved document{unlinkedCount === 1 ? " is" : "s are"} not linked to a company.
+                    </span>{" "}
+                    {unlinkedCount === 1 ? "Its amount is" : "Their amounts are"} missing from this company&apos;s report.
+                  </p>
+                  <Link
+                    href="/dashboard/documents?unlinked=1"
+                    className="rounded-xl border border-amber-300 bg-white px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                  >
+                    Choose their company
+                  </Link>
+                </section>
+              )}
+
               {/* TOP — KPIs */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+              <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${showProfit && showVat ? "lg:grid-cols-5" : showProfit || showVat ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
                 <KpiCard
                   label="Total Revenue"
                   value={formatCompactMoney(totals.revenue, totals.currency)}
@@ -329,9 +353,14 @@ export default function FinanceDashboardPage() {
                  value={formatCompactMoney(totals.expenses, totals.currency)}
                   Icon={TrendingDown}
                   tone="rose"
-                  helper={`${totals.expenseCount + totals.receiptCount} expense ${totals.expenseCount + totals.receiptCount === 1 ? "doc" : "docs"}`}
+                  helper={
+                    showVat && totals.vatNotReclaimable
+                      ? `Includes ${formatMoney(totals.vatNotReclaimable, totals.currency)} VAT that cannot be reclaimed`
+                      : `${totals.expenseCount + totals.receiptCount} expense ${totals.expenseCount + totals.receiptCount === 1 ? "doc" : "docs"}`
+                  }
                   trend={expenseTrend}
                 />
+                {showProfit && (
                 <KpiCard
                   label="Net Profit"
                   // value={formatMoney(totals.netProfit, totals.currency)}
@@ -341,6 +370,8 @@ export default function FinanceDashboardPage() {
                   helper="Revenue − Expenses"
                   trend={profitTrend}
                 />
+                )}
+                {showVat && (
                 <KpiCard
                   // HB-08: below zero the balance is refundable, not payable.
                   // The VAT report already used that wording; match it here.
@@ -355,6 +386,7 @@ export default function FinanceDashboardPage() {
                   }
                   trend={vatTrend}
                 />
+                )}
                 <KpiCard
                   label="Processed Documents"
                   value={String(countedDocsInPeriod || totalProcessed)}
@@ -450,6 +482,7 @@ export default function FinanceDashboardPage() {
 
               {/* VAT mini block */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                {showVat && (
                 <div className="lg:col-span-1 bg-gradient-to-br from-indigo-600 to-indigo-700 rounded-2xl p-5 text-white shadow-md">
                   <div className="flex items-center justify-between mb-3">
                     <p className="text-xs uppercase tracking-wider opacity-80">VAT Engine</p>
@@ -480,9 +513,10 @@ export default function FinanceDashboardPage() {
                     View full VAT report <ArrowUpRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
+                )}
 
                 {/* Expense by category */}
-                <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-100 p-5 shadow-sm">
+                <div className={`${showVat ? "lg:col-span-2" : "lg:col-span-3"} bg-white rounded-2xl border border-slate-100 p-5 shadow-sm`}>
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
                       <PieChart className="w-4 h-4 text-slate-500" />
@@ -522,8 +556,8 @@ export default function FinanceDashboardPage() {
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <TrendCard title="Revenue Trend" color="#10b981" months={monthly} accessor={(m) => m.salesAmount} currency={totals.currency} />
                 <TrendCard title="Expense Trend" color="#f43f5e" months={monthly} accessor={(m) => m.expenseAmount} currency={totals.currency} />
-                <TrendCard title="Net Profit Trend" color="#6366f1" months={monthly} accessor={(m) => m.netProfit} currency={totals.currency} />
-                <TrendCard title="VAT Trend" color="#a855f7" months={monthly} accessor={(m) => m.netVat} currency={totals.currency} />
+                {showProfit && <TrendCard title="Net Profit Trend" color="#6366f1" months={monthly} accessor={(m) => m.netProfit} currency={totals.currency} />}
+                {showVat && <TrendCard title="VAT Trend" color="#a855f7" months={monthly} accessor={(m) => m.netVat} currency={totals.currency} />}
               </div>
 
               {/* BOTTOM — recent lists */}

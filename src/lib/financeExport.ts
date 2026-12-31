@@ -32,7 +32,9 @@ function csvEscape(v: unknown): string {
   if (v == null) return "";
   if (typeof v === "number") return String(v);
   if (isNumeric(v)) return String(v);
-  const s = String(v);
+  const text = String(v);
+  // Text read from a document must not run as a formula when Excel opens this.
+  const s = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
   if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
 }
@@ -453,6 +455,12 @@ function getCreatedBy(doc: ProcessedDocument): string {
   return doc.createdByName || doc.createdBy || "";
 }
 
+/** R5-04: an excluded record must not look like one the reports count. */
+function countedInReports(doc: ProcessedDocument): string {
+  if (!doc.reportStatus) return "";
+  return doc.reportStatus.counted ? "Yes" : "No";
+}
+
 function buildDocumentExportRows(docs: ProcessedDocument[]): Array<Array<unknown>> {
   const rows: Array<Array<unknown>> = [
     [
@@ -463,6 +471,8 @@ function buildDocumentExportRows(docs: ProcessedDocument[]): Array<Array<unknown
       "Created By",
       "Document Type",
       "Status",
+      "Counted in Reports",
+      "Report Note",
       "Expense Category Group",
       "Expense Category",
       "Supplier / Customer",
@@ -508,6 +518,8 @@ function buildDocumentExportRows(docs: ProcessedDocument[]): Array<Array<unknown
       getCreatedBy(doc),
       getDocTypeMeta(code).label,
       doc.status,
+      countedInReports(doc),
+      doc.reportStatus?.reason || "",
       categoryMeta?.groupLabel || "",
       categoryMeta?.label || "",
       fin.counterparty || "",
@@ -554,6 +566,8 @@ export async function downloadDocumentsXlsx(
     { header: "Created By", width: 18 },
     { header: "Document Type", width: 20 },
     { header: "Status", width: 14 },
+    { header: "Counted in Reports", width: 18 },
+    { header: "Report Note", width: 48 },
     { header: "Expense Category Group", width: 24 },
     { header: "Expense Category", width: 24 },
     { header: "Supplier / Customer", width: 28 },
@@ -567,8 +581,8 @@ export async function downloadDocumentsXlsx(
 
   rows.slice(1).forEach((row) => {
     const added = s.addRow(row);
-    const currency = String(row[11] || "AED");
-    [13, 14, 15].forEach((cellNumber) => {
+    const currency = String(row[13] || "AED");
+    [15, 16, 17].forEach((cellNumber) => {
       const cell = added.getCell(cellNumber);
       if (typeof cell.value === "number") {
         cell.numFmt = getCurrencyExcelFormat(currency);
@@ -584,7 +598,7 @@ export async function downloadDocumentsXlsx(
   s.getRow(1).alignment = { vertical: "middle" };
   s.autoFilter = {
     from: "A1",
-    to: `P${Math.max(rows.length, 1)}`,
+    to: `R${Math.max(rows.length, 1)}`,
   };
 
   const buf = await wb.xlsx.writeBuffer();
@@ -635,6 +649,7 @@ export function printDocumentsPdf(
         <td>${escapeHtml(fin.invoiceNumber || "")}</td>
         <td class="num">${escapeHtml(amountDisplay)}</td>
         <td>${escapeHtml(doc.status)}</td>
+        <td>${escapeHtml([countedInReports(doc), doc.reportStatus?.reason].filter(Boolean).join(": "))}</td>
         <td>${escapeHtml(doc.fileName)}</td>
       </tr>`;
     })
@@ -653,8 +668,8 @@ export function printDocumentsPdf(
 <h1>Document Export</h1>
 <div class="meta">Generated ${escapeHtml(new Date().toLocaleString("en-GB"))} - ${docs.length} document${docs.length === 1 ? "" : "s"}</div>
 <table>
-  <thead><tr><th>Batch ID</th><th>Upload Date</th><th>Type</th><th>Category Group</th><th>Category</th><th>Supplier / Customer</th><th>Invoice #</th><th class="num">Amount</th><th>Status</th><th>File</th></tr></thead>
-  <tbody>${rows || '<tr><td colspan="10" style="color:#94a3b8">No documents in this export scope.</td></tr>'}</tbody>
+  <thead><tr><th>Batch ID</th><th>Upload Date</th><th>Type</th><th>Category Group</th><th>Category</th><th>Supplier / Customer</th><th>Invoice #</th><th class="num">Amount</th><th>Status</th><th>Counted in reports</th><th>File</th></tr></thead>
+  <tbody>${rows || '<tr><td colspan="11" style="color:#94a3b8">No documents in this export scope.</td></tr>'}</tbody>
 </table>
 </body></html>`);
   win.document.close();
