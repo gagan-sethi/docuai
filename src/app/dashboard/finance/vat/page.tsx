@@ -246,7 +246,7 @@ export default function VatReportPage() {
                     <thead className="bg-slate-50">
                       <tr>
                         <Th>Month</Th>
-                        <Th align="right">Expense Total</Th>
+                        <Th align="right">Expense Total (net)</Th>
                         <Th align="right">VAT Reclaimable</Th>
                       </tr>
                     </thead>
@@ -261,14 +261,14 @@ export default function VatReportPage() {
                         expenseMonths.map((m) => (
                           <tr key={m.month} className="hover:bg-slate-50/60">
                             <Td>{m.monthLabel}</Td>
-                            <Td align="right" mono>{formatMoney(m.expenseAmount, totals.currency)}</Td>
+                            <Td align="right" mono>{formatMoney(m.netExpenseAmount ?? m.expenseAmount, totals.currency)}</Td>
                             <Td align="right" mono>{formatMoney(m.expenseVat, totals.currency)}</Td>
                           </tr>
                         ))
                       )}
                       <tr className="bg-rose-50/60 font-bold">
                         <Td>Total</Td>
-                        <Td align="right" mono>{formatMoney(totals.expenses, totals.currency)}</Td>
+                        <Td align="right" mono>{formatMoney(totals.netExpenses ?? totals.expenses, totals.currency)}</Td>
                         <Td align="right" mono>{formatMoney(totals.vatPaid, totals.currency)}</Td>
                       </tr>
                     </tbody>
@@ -289,7 +289,7 @@ export default function VatReportPage() {
                           </h2>
                           <p className="text-xs text-amber-800/80">
                             Input VAT is only reclaimable when the supplier shows a valid UAE TRN (15 digits
-                            starting 100). These amounts are left out of the refundable figure.
+                            starting 100). These amounts are left out of the refundable figure and counted as an expense instead.
                           </p>
                           <ul className="mt-2 space-y-1 text-xs text-amber-900">
                             {notReclaimable.map((row) => (

@@ -458,7 +458,7 @@ export default function Sidebar() {
             )}
           </AnimatePresence>
           {!railCollapsed && (
-            <button onClick={handleLogout} className="p-1 text-slate-500 hover:text-red-400 transition-colors">
+            <button onClick={handleLogout} aria-label="Log out" className="p-1 text-slate-500 hover:text-red-400 transition-colors">
               <LogOut className="w-4 h-4" />
             </button>
           )}

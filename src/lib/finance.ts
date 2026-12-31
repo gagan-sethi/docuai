@@ -555,7 +555,9 @@ export interface FinancialTotals {
   cogs?: number;
   grossProfit?: number;
   operatingExpenses?: number;
+  /** Net amounts plus VAT that cannot be reclaimed (R5-02). */
   expenses: number;
+  netExpenses?: number;
   netProfit: number;
   vatCollected: number;
   /** Reclaimable input VAT: suppliers with a valid UAE TRN (R4-04). */
@@ -661,6 +663,8 @@ export interface MonthlyBucket {
   grossProfit?: number;
   operatingExpenses?: number;
   expenseAmount: number;
+  /** Expenses with all VAT left out, for the VAT report. */
+  netExpenseAmount?: number;
   expenseVat: number;
   netVat: number;
   netProfit: number;

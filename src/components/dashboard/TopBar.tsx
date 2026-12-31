@@ -377,6 +377,7 @@ export default function TopBar({ title }: { title: string }) {
 
             <button
               onClick={() => setShowSearch(!showSearch)}
+              aria-label={showSearch ? "Close search" : "Search"}
               className="p-2.5 rounded-xl text-slate-500 hover:text-primary hover:bg-primary/5 transition-colors"
             >
               {showSearch ? <X className="w-5 h-5" /> : <Search className="w-5 h-5" />}
@@ -393,6 +394,7 @@ export default function TopBar({ title }: { title: string }) {
           <div className="relative">
             <button
               onClick={() => setShowNotif(!showNotif)}
+              aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
               className="relative p-2.5 rounded-xl text-slate-500 hover:text-primary hover:bg-primary/5 transition-colors"
             >
               <Bell className="w-5 h-5" />

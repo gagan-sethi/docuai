@@ -222,8 +222,7 @@ export async function downloadApiFile(url: string, fallbackName = "download"): P
   if (!res.ok) throw new Error(`Download failed (${res.status})`);
 
   const disposition = res.headers.get("Content-Disposition") || "";
-  const match = disposition.match(/filename="?([^";]+)"?/i);
-  const fileName = match?.[1] || fallbackName;
+  const fileName = dispositionFileName(disposition) || fallbackName;
 
   const blob = await res.blob();
   const objectUrl = URL.createObjectURL(blob);
@@ -296,3 +295,14 @@ export const handleUnauthorized = async (res: Response) => {
 
   return false;
 };
+
+/** The file name in a Content-Disposition header, in its own script when it has one. */
+export function dispositionFileName(disposition: string): string | undefined {
+  const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded);
+    } catch { /* fall back to the plain name */ }
+  }
+  return disposition.match(/filename="?([^";]+)"?/i)?.[1];
+}

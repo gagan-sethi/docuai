@@ -111,6 +111,11 @@ export default function PnlReportPage() {
                   Revenue, expenses and net profit by month &middot; Currency{" "}
                   <span className="font-semibold">{totals.currency}</span>
                 </p>
+                {(totals.vatNotReclaimable ?? 0) > 0 && (
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Expenses include {formatMoney(totals.vatNotReclaimable ?? 0, totals.currency)} VAT that cannot be reclaimed.
+                  </p>
+                )}
                 <p className="mt-1 inline-flex rounded-lg bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
                   Period: {periodLabel}
                 </p>

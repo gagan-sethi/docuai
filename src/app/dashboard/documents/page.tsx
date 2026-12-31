@@ -39,6 +39,7 @@ import Link from "next/link";
 import { toast } from "react-toastify";
 import Sidebar from "@/components/dashboard/Sidebar";
 import TopBar from "@/components/dashboard/TopBar";
+import UnlinkedDocuments from "@/components/dashboard/UnlinkedDocuments";
 import MergeBar from "@/components/dashboard/MergeBar";
 import { apiFetch, apiUrl, downloadApiFile, handleUnauthorized, openApiFile } from "@/lib/api";
 import { useAuthenticatedPreviewUrl } from "@/lib/useAuthenticatedPreview";
@@ -365,7 +366,7 @@ const STATUS_VIEWS: Partial<Record<StatusFilter, string>> = {
 async function fetchAllDocuments(filters: Record<string, string>): Promise<ProcessedDocument[]> {
   const found = new Map<string, ProcessedDocument>();
   for (let page = 1; ; page += 1) {
-    const params = new URLSearchParams({ ...filters, sort: "oldest", limit: "500", page: String(page) });
+    const params = new URLSearchParams({ ...filters, reportStatus: "true", sort: "oldest", limit: "500", page: String(page) });
     const res = await apiFetch(apiUrl(`/api/documents?${params}`), { credentials: "include" });
     if (!res.ok) throw new Error(`Document list failed (${res.status})`);
     const data = await res.json();
@@ -373,6 +374,12 @@ async function fetchAllDocuments(filters: Record<string, string>): Promise<Proce
     documents.forEach((doc) => found.set(doc.id, doc));
     if (documents.length < 500) return [...found.values()].reverse();
   }
+}
+
+/** The chosen documents as they are now, with whether the reports count them. */
+async function fetchDocumentsById(ids: string[]): Promise<ProcessedDocument[]> {
+  const chunks = Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) => ids.slice(i * 50, i * 50 + 50));
+  return (await Promise.all(chunks.map((chunk) => fetchAllDocuments({ ids: chunk.join(",") })))).flat();
 }
 
 interface ExportNotice {
@@ -521,6 +528,9 @@ export default function DocumentsPage() {
   const [exportDateTo, setExportDateTo] = useState("");
   const [currentPeriodExport, setCurrentPeriodExport] = useState<CurrentPeriodExport>("current_month");
   const [exporting, setExporting] = useState(false);
+  /** R5-01: documents that belong to no company yet. */
+  const [unlinkedCount, setUnlinkedCount] = useState(0);
+  const [showUnlinked, setShowUnlinked] = useState(false);
   const [lastExport, setLastExport] = useState<ExportNotice | null>(null);
   
   // Delete states
@@ -554,6 +564,7 @@ export default function DocumentsPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    if (params.get("unlinked")) setShowUnlinked(true);
     const batch = params.get("batch");
     if (!batch) return;
     setAdvancedFilters((prev) => ({ ...prev, batchId: batch }));
@@ -575,6 +586,7 @@ export default function DocumentsPage() {
     const set = (key: string, value: string | undefined) => {
       if (value?.trim()) params.set(key, value.trim());
     };
+    if (showUnlinked) params.set("unlinked", "true");
     set("search", search);
     if (statusFilter === "Rejected") params.set("status", "rejected");
     else set("view", STATUS_VIEWS[statusFilter]);
@@ -592,7 +604,7 @@ export default function DocumentsPage() {
     set("amountMin", advancedFilters.amountMin);
     set("amountMax", advancedFilters.amountMax);
     return params.toString();
-  }, [advancedFilters, search, sort, sourceFilter, statusFilter, typeFilter]);
+  }, [advancedFilters, search, showUnlinked, sort, sourceFilter, statusFilter, typeFilter]);
 
   // A changed filter starts again at page 1.
   const page = pageOf.query === listQuery ? pageOf.page : 1;
@@ -622,6 +634,7 @@ export default function DocumentsPage() {
         setKnownDocs((prev) => ({ ...prev, ...Object.fromEntries(documents.map((d) => [d.id, d])) }));
         setTotal(data.total ?? documents.length);
         setStats(data.stats ?? {});
+        setUnlinkedCount(data.unlinked ?? 0);
         // Deleting the last document of the last page leaves that page empty.
         if (documents.length === 0 && data.total > 0 && page > 1) {
           setPageOf({ query: listQuery, page: Math.ceil(data.total / PAGE_SIZE) });
@@ -689,7 +702,7 @@ export default function DocumentsPage() {
       } else {
         const error = await res.json();
         console.error("Delete failed:", error);
-        toast.error(`Failed to delete document: ${error.message || "Unknown error"}`);
+        toast.error(`Failed to delete document: ${error.error || error.message || "Unknown error"}`);
       }
     } catch (error) {
       console.error("Delete error:", error);
@@ -738,6 +751,7 @@ export default function DocumentsPage() {
   };
 
   const resetFilters = () => {
+    setShowUnlinked(false);
     setSearch("");
     setStatusFilter("All");
     setSourceFilter("All Sources");
@@ -773,7 +787,7 @@ export default function DocumentsPage() {
     }
 
     if (exportScope === "selected_docs") {
-      return { exportDocs: selectedDocs, filenameStem: "documents-selected" };
+      return { exportDocs: await fetchDocumentsById(selectedIds), filenameStem: "documents-selected" };
     }
 
     if (exportScope === "custom_date") {
@@ -861,6 +875,8 @@ export default function DocumentsPage() {
   }
   if (advancedFilters.party) activeFilterChips.push({ label: `Supplier / Customer: ${advancedFilters.party}`, onClear: () => updateAdvancedFilter("party", "") });
 
+  if (showUnlinked) activeFilterChips.push({ label: "Not linked to a company", onClear: () => setShowUnlinked(false) });
+
   const hasActiveFilters = activeFilterChips.length > 0;
 
   return (
@@ -921,6 +937,23 @@ export default function DocumentsPage() {
               </motion.div>
             ))}
           </div>
+
+          {(unlinkedCount > 0 || showUnlinked) && (
+            <UnlinkedDocuments
+              count={unlinkedCount}
+              showing={showUnlinked}
+              selectedIds={selectedIds}
+              onShow={() => {
+                resetFilters();
+                setSelectedIds([]);
+                setShowUnlinked(true);
+              }}
+              onLinked={() => {
+                setSelectedIds([]);
+                void fetchDocs(true);
+              }}
+            />
+          )}
 
           {batchSummaries.length > 0 && (
             <div className="mb-6 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
